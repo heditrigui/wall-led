@@ -47,9 +47,11 @@
   .chip .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
   .chip.ok .dot { background: var(--on); box-shadow: 0 0 0 3px color-mix(in srgb, var(--on) 25%, transparent); }
   .icon-btn { width: 38px; height: 38px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface);
-              color: var(--text); display: grid; place-items: center; cursor: pointer; padding: 0; }
+              color: var(--text); display: grid; place-items: center; cursor: pointer; padding: 0; flex-shrink: 0; }
   .icon-btn.power.lit { background: var(--on); border-color: var(--on); color: #fff; }
-  #activity { display: none; }
+  #activity { display: none; min-width: 0; flex-shrink: 1; }
+  #activityText { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  #stripChip { flex-shrink: 0; }
   #activity.show { display: inline-flex; background: color-mix(in srgb, var(--accent) 14%, var(--surface));
                    border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); }
   #activity .pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: pulse 1.2s infinite; }
@@ -349,7 +351,7 @@
           <div class="seg" id="cpDir" style="flex:1"><button data-v="0" class="sel">Forward</button><button data-v="1">Reverse</button></div>
         </div>
         <div class="row"><button class="primary big" id="cpSend">Send to the strips</button></div>
-        <p class="note">These commands come from other people's notes on LEDDMX controllers and haven't been checked on every model.</p>
+        <p class="note">These commands come from other people's notes on LEDDMX controllers. They work on some RGBIC strips, but a tested LEDDMX-03 RGBIC strip ignored them in every mode: if nothing changes, your controller doesn't support them.</p>
       </div>
     </section>
 
@@ -379,7 +381,7 @@
         </div>
 
         <div class="when-strip" style="gap:12px">
-          <div class="card-h"><span class="label">Strip microphone</span><span class="tag-exp">Experimental</span></div>
+          <div class="card-h"><span class="label">Strip microphone</span></div>
           <div class="row"><span style="font-size:14px">Effect</span><select id="micEq" style="flex:1"></select></div>
           <p class="note">The strip listens with its own microphone and makes its own effects. This app can't hear that microphone, so BPM, show modes, color themes and DJ controls don't apply. Not every controller has a microphone.</p>
         </div>
@@ -514,7 +516,7 @@
       <div class="card">
         <p style="margin:0">Wall LED controls LEDDMX Bluetooth LED strips, the ones that come with the <i>LED LAMP</i> app, from a browser or an Android phone. Open source under the MIT license.</p>
         <p class="note">Source and Android app: <a href="https://github.com/heditrigui/wall-led" target="_blank" rel="noopener">github.com/heditrigui/wall-led</a>. Tempo detection from <a href="https://github.com/heditrigui/beatsense" target="_blank" rel="noopener">BeatSense</a>.</p>
-        <p class="note">Commands marked <span class="tag-exp">Experimental</span> come from other people's notes on these controllers and may not work on every model.</p>
+        <p class="note">Commands marked <span class="tag-exp">Experimental</span> come from other people's notes on these controllers and didn't work on every model we tried.</p>
         <div class="row"><a href="?demo" id="demoLink"><button>Try the demo</button></a></div>
       </div>
     </section>
@@ -1934,6 +1936,7 @@ async function startMusic() {
   powerAll(true);
   send('bright', CMD.bright(100));
   $('micBtn').className = 'off big';
+  $('micBtn').querySelector('use').setAttribute('href', '#i-stop');
   $('micBtn').querySelector('span').textContent = 'Stop the show';
   setActivity('Music show', () => $('micBtn').click());
   drawView();
@@ -1947,6 +1950,7 @@ function stopMusic() {
   window.AndroidBle?.keepScreenOn(false);
   setStrobe(false); setBlack(false);
   $('micBtn').className = 'primary big';
+  $('micBtn').querySelector('use').setAttribute('href', '#i-play');
   $('micBtn').querySelector('span').textContent = 'Start the show';
   $('sceneText').textContent = 'Not listening';
   $('bpm').innerHTML = '--- <small>BPM</small>';
@@ -1984,6 +1988,7 @@ function startStripMic() {
   stripMic = true;
   send('mic', CMD.mic(opts.micEq));
   $('micBtn').className = 'off big';
+  $('micBtn').querySelector('use').setAttribute('href', '#i-stop');
   $('micBtn').querySelector('span').textContent = 'Stop the strip microphone';
   setActivity('Strip microphone', () => $('micBtn').click());
 }
@@ -1992,6 +1997,7 @@ function stopStripMic() {
   stripMic = false;
   send('mic', CMD.mic(0));
   $('micBtn').className = 'primary big';
+  $('micBtn').querySelector('use').setAttribute('href', '#i-play');
   $('micBtn').querySelector('span').textContent = 'Start the strip microphone';
   setActivity(null);
 }
@@ -2069,6 +2075,7 @@ async function startScreen() {
   }
 
   $('screenBtn').className = 'off big';
+  $('screenBtn').querySelector('use').setAttribute('href', '#i-stop');
   $('screenBtn').querySelector('span').textContent = 'Stop screen sync';
   setActivity('Screen sync', () => $('screenBtn').click());
 }
@@ -2079,6 +2086,7 @@ function stopScreen() {
   screen.stream.getTracks().forEach(t => t.stop());
   screen = null;
   $('screenBtn').className = 'primary big';
+  $('screenBtn').querySelector('use').setAttribute('href', '#i-play');
   $('screenBtn').querySelector('span').textContent = 'Sync with the screen';
   $('screenPreview').style.background = '#000';
   $('screenPreview').style.boxShadow = 'none';
