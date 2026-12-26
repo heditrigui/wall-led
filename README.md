@@ -6,20 +6,27 @@ Made for the cheap **LEDDMX** controllers (they advertise as `LEDDMX-00-xxxx` / 
 
 **Try it:** open **[https://heditrigui.github.io/wall-led/](https://heditrigui.github.io/wall-led/)** in Chrome or Edge. No strip? Try the **[demo](https://heditrigui.github.io/wall-led/led-control.html?demo)** to click around the whole interface.
 
-<p align="center"><img src="docs/screenshot.png" width="380" alt="Wall LED control page: power, music show with modes and color themes, DJ buttons, color picker"></p>
+<p align="center"><img src="docs/screenshot.png" width="720" alt="Wall LED control page on a PC and on a phone: tabs for color, effects, music and screen sync, with the music show open"></p>
 
-- **On / off, color, brightness, presets**
+The app has four tabs: **Color**, **Effects**, **Music** and **Screen** (PC only). They are at the bottom on a phone and in a sidebar on a PC. The menu holds **Strips**, **Schedules**, **Settings** and **About**. The top bar shows on every tab whether a strip is connected, a power button, and what is running (music show, effect, screen sync, wake-up), which you can tap to stop.
+
+- **Color**: on / off, color, brightness, presets, and **scenes**: save the current color, brightness and effect under a name and bring it back with one tap
 - **Several strips at once**: connect as many LEDDMX controllers as you like; every command goes to all of them in sync, and each strip has its own on / off
-- **210 built-in effects** of the controller
-- **Scenes**: save the current color, brightness and effect under a name and bring it back with one tap
-- **Schedules**: e.g. "Sunset at 19:00, off at 23:30" on chosen days, and a **wake-up fade** that brightens over N minutes to reach full brightness at the set time
-- **Music light show**: listens to the microphone (or, on the PC, to the computer's own sound) and drives the strip in real time
+- **Effects**
+  - **Animated effects** the app plays itself: rainbow, fade, breathe, jump, strobe, heartbeat, candle, fire, police and storm, in any color theme and at any speed. They work on any controller and keep several strips in sync
+  - The controller's **210 built-in effects**, with favorites
+  - **Custom pattern** *(experimental)*: up to 16 colors of your choice, a mode and a direction, stored in the controller
+- **Music light show**: listens to the phone or PC microphone (or, on the PC, to the computer's own sound) and drives the strip in real time
   - **Show** mode flashes on every beat, cycles through a color theme, hits white on beat 1, breathes during breakdowns and strobes on the drop
-  - **Strobe**, **Pulse** and **Spectrum** modes
-  - Color themes: Neon, Fire, Ocean, Jungle, Police, Rainbow, or your own color
-  - Tempo lock: [BeatSense](https://github.com/heditrigui/beatsense)'s tempo detector finds the BPM and the beat phase, and each flash fires slightly early to cancel out Bluetooth delay
-  - DJ controls: hold Space to strobe, hold B for blackout, press D for a drop, 1–7 for themes, M for the next mode
+  - **Wave**, **Bass**, **Strobe**, **Pulse** and **Spectrum** modes
+  - Color themes: Neon, Fire, Ocean, Jungle, Police, Rainbow, Candle, your own themes, or the picker color
+  - Tempo lock: [BeatSense](https://github.com/heditrigui/beatsense)'s tempo detector finds the BPM and the beat phase, and each flash fires slightly early to cancel out Bluetooth delay. **Tap the beat** to set the tempo yourself, and **½×** / **2×** fix a tempo read at half or double speed
+  - Fine-tuning: sensitivity, flash strength, flash length, glow between beats, delay fix, and a color change every 1, 2 or 4 beats. Save it all as a **music preset**
+  - DJ controls: hold Space to strobe, hold B for blackout, press D for a drop, T to tap the beat, 1–9 for themes, M for the next mode
+- **Strip microphone** *(experimental)*: controllers with a built-in microphone can run their own music effects. The app only switches it on and picks the effect; it can't hear that microphone, so BPM and the show modes don't apply
 - **Screen sync** (PC): the strip follows the colors on your screen, like an ambient light behind a TV or monitor
+- **Schedules**: e.g. "Sunset at 19:00, off at 23:30" on chosen days, and a **wake-up fade** that brightens over N minutes to reach full brightness at the set time
+- **Settings**: light or dark look, your color themes, and backup: export your scenes, themes, presets, favorites and schedules to a file and import them on another device
 
 No server, no account, no install on the PC: it's one HTML file.
 
@@ -68,6 +75,17 @@ The controller exposes GATT service `ffe0` with characteristic `ffe1` (write wit
 
 Verified on an `LEDDMX-03` controller. The on/off frames differ from the ones documented elsewhere for these controllers (`7B FF 04 03/02 …`), which did nothing on this unit.
 
+Experimental commands, documented by others but not yet confirmed on this controller (the app marks the features that use them):
+
+| Command | Bytes |
+|---|---|
+| Strip microphone on with effect eq (1–…), off with 0 | `7B FF 0B eq 00 FF FF FF BF` |
+| Custom pattern color at position pos (from 1), of size n colors | `7B pos 0E FD RR GG BB n BF` |
+| Custom pattern mode (0–7) | `7B FF 13 mode FF FF FF FF BF` |
+| Custom pattern direction (0 forward, 1 reverse) | `7B FF 0D dir FF FF FF FF BF` |
+
+Not every controller has a microphone.
+
 Each strip needs its own Bluetooth connection, so commands to several strips go out side by side, within a few milliseconds of each other.
 
 Thanks to [JENSLINJEMZ/ScreenSYNC](https://github.com/JENSLINJEMZ/ScreenSYNC) and [user154lt/LEDDMX-00](https://github.com/user154lt/LEDDMX-00) for documenting the color, brightness and effect commands.
@@ -75,8 +93,8 @@ Thanks to [JENSLINJEMZ/ScreenSYNC](https://github.com/JENSLINJEMZ/ScreenSYNC) an
 ## Project layout
 
 ```
-led-control.html          the whole PC app (UI, Bluetooth, music show, screen sync, schedules)
-tests/logic.test.js       tests for the page's beat clock, screen colors and schedule times
+led-control.html          the whole app (UI, Bluetooth, effects, music show, screen sync, schedules)
+tests/logic.test.js       tests for the page's beat clock, commands, effects, screen colors, schedules and backups
 android/                  Android wrapper
   app/src/main/java/com/wallled/app/
     MainActivity.kt       WebView host, permissions
