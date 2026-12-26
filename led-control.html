@@ -1018,26 +1018,28 @@ function noise(t, seed = 0) {
 
 // Effects the app animates by sending colors: fn(t seconds, theme colors [[r,g,b]...], speed)
 // returns the strip's color now. They only use one color at a time, so they work on any
-// controller and keep several strips in sync.
+// controller and keep several strips in sync. Any t works, negative included.
+const at = (cols, i) => cols[((i % cols.length) + cols.length) % cols.length];
+const frac = (x) => x - Math.floor(x);
 const APP_EFFECTS = {
   rainbow:   { name: 'Rainbow', fn: (t, cols, sp) => hsv(t * 0.08 * sp, 1, 1) },
   fade:      { name: 'Fade', fn: (t, cols, sp) => {
     const x = t * 0.35 * sp, i = Math.floor(x), f = x - i;
-    return mix(cols[i % cols.length], cols[(i + 1) % cols.length], f * f * (3 - 2 * f));
+    return mix(at(cols, i), at(cols, i + 1), f * f * (3 - 2 * f));
   } },
   breathe:   { name: 'Breathe', fn: (t, cols, sp) => {
     const x = t * 0.25 * sp, i = Math.floor(x);
-    return scale(cols[i % cols.length], 0.04 + 0.96 * Math.sin(Math.PI * (x - i)) ** 2);
+    return scale(at(cols, i), 0.04 + 0.96 * Math.sin(Math.PI * (x - i)) ** 2);
   } },
-  jump:      { name: 'Jump', fn: (t, cols, sp) => cols[Math.floor(t * 1.5 * sp) % cols.length] },
+  jump:      { name: 'Jump', fn: (t, cols, sp) => at(cols, Math.floor(t * 1.5 * sp)) },
   strobe:    { name: 'Strobe', fn: (t, cols, sp) => {
     const x = t * 6 * sp, i = Math.floor(x);
-    return x - i < 0.35 ? cols[Math.floor(i / 2) % cols.length] : BLACK;
+    return x - i < 0.35 ? at(cols, Math.floor(i / 2)) : BLACK;
   } },
   heartbeat: { name: 'Heartbeat', fn: (t, cols, sp) => {
-    const x = (t * 1.1 * sp) % 1, beat = Math.floor(t * 1.1 * sp);
+    const x = frac(t * 1.1 * sp), beat = Math.floor(t * 1.1 * sp);
     const k = Math.max(Math.exp(-(((x - 0.05) / 0.05) ** 2)), 0.7 * Math.exp(-(((x - 0.3) / 0.06) ** 2)));
-    return scale(cols[beat % cols.length], 0.06 + 0.94 * k);
+    return scale(at(cols, beat), 0.06 + 0.94 * k);
   } },
   candle:    { name: 'Candle', fn: (t, cols, sp) => {
     const k = 0.55 + 0.3 * noise(t * 3 * sp, 1) + 0.15 * noise(t * 11 * sp, 2);
@@ -1049,7 +1051,7 @@ const APP_EFFECTS = {
     return scale(mix(cols[i], cols[Math.min(i + 1, cols.length - 1)], x - i), 0.45 + 0.55 * n);
   } },
   police:    { name: 'Police', fn: (t, cols, sp) => {
-    const x = (t * 1.6 * sp) % 1, half = x < 0.5 ? 0 : 1, y = (x % 0.5) / 0.5;
+    const x = frac(t * 1.6 * sp), half = x < 0.5 ? 0 : 1, y = (x % 0.5) / 0.5;
     const on = y < 0.15 || (y > 0.25 && y < 0.4);
     return on ? (cols.length > 1 ? cols[half] : half ? WHITE : cols[0]) : BLACK;
   } },
@@ -1592,16 +1594,19 @@ $('fxTheme').onchange = () => store.set('fxTheme', $('fxTheme').value);
 
 // Small previews on the effect buttons, animated while the Effects tab is shown.
 function drawFxPreviews(t) {
+  requestAnimationFrame(drawFxPreviews);
   if ($('v-effects').classList.contains('active')) {
     const cols = themeColors($('fxTheme').value);
     for (const b of $('appFx').children) {
-      const fn = APP_EFFECTS[b.dataset.fx].fn, now = t / 1000;
-      const stops = [0, 0.6, 1.2].map(dt => `rgb(${fn(now - dt, cols, fxSpeed())})`);
-      b.querySelector('.strip-prev').style.background = `linear-gradient(90deg, ${stops.join(', ')})`;
+      // One effect failing must not stop the others or the loop.
+      try {
+        const fn = APP_EFFECTS[b.dataset.fx].fn, now = t / 1000;
+        const stops = [0, 0.6, 1.2].map(dt => `rgb(${fn(now - dt, cols, fxSpeed())})`);
+        b.querySelector('.strip-prev').style.background = `linear-gradient(90deg, ${stops.join(', ')})`;
+      } catch (e) { console.warn('effect preview', b.dataset.fx, e); }
       b.classList.toggle('sel', appFx?.key === b.dataset.fx);
     }
   }
-  requestAnimationFrame(drawFxPreviews);
 }
 requestAnimationFrame(drawFxPreviews);
 

@@ -192,7 +192,7 @@ test('animated effects give valid colors and repeat for the same time', () => {
   const themes = [[[255, 0, 0]], [[255, 0, 0], [0, 255, 0], [0, 0, 255]]];
   for (const [key, fx] of Object.entries(page.APP_EFFECTS)) {
     for (const cols of themes) {
-      for (let t = 0; t < 30; t += 0.037) {
+      for (let t = -30; t < 30; t += 0.037) {
         const c = fx.fn(t, cols, 1.3);
         assert(Array.isArray(c) && c.length === 3 && c.every((x) => Number.isInteger(x) && x >= 0 && x <= 255), `${key} at ${t}: ${c}`);
         assert.deepStrictEqual(fx.fn(t, cols, 1.3), c, `${key} is not repeatable`);
