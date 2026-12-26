@@ -2,273 +2,562 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
 <title>Wall LED Control</title>
 <style>
   :root {
-    --bg: #f4f4f6; --card: #ffffff; --text: #1b1b1f; --muted: #6b6b75;
-    --border: #dedee4; --accent: #4f6bed; --on: #2fa66a; --off: #c94848;
+    --bg: #f3f3f7; --surface: #ffffff; --surface-2: #f0f0f5; --text: #17171c; --muted: #6a6a76;
+    --border: #e1e1e8; --accent: #5865f2; --accent-2: #c03cf0; --on: #23a566; --off: #d24646;
+    --shadow: 0 1px 2px rgba(20, 20, 40, .06), 0 6px 20px rgba(20, 20, 40, .06);
+    --bar: rgba(255, 255, 255, .82); --radius: 18px; --tab-h: 64px; --top-h: 60px;
   }
   @media (prefers-color-scheme: dark) {
-    :root { --bg: #131316; --card: #1e1e23; --text: #ececf1; --muted: #9a9aa6;
-            --border: #34343c; --accent: #7d93ff; --on: #43c483; --off: #e06666; }
+    :root:not([data-theme=light]) {
+      --bg: #0e0e12; --surface: #18181e; --surface-2: #22222a; --text: #ececf2; --muted: #9a9aa8;
+      --border: #2c2c36; --accent: #7b86ff; --accent-2: #d867ff; --on: #3cc884; --off: #ea6a6a;
+      --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px rgba(0, 0, 0, .25); --bar: rgba(20, 20, 26, .82);
+    }
+  }
+  :root[data-theme=dark] {
+    --bg: #0e0e12; --surface: #18181e; --surface-2: #22222a; --text: #ececf2; --muted: #9a9aa8;
+    --border: #2c2c36; --accent: #7b86ff; --accent-2: #d867ff; --on: #3cc884; --off: #ea6a6a;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px rgba(0, 0, 0, .25); --bar: rgba(20, 20, 26, .82);
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text);
-         font: 15px/1.4 system-ui, "Segoe UI", sans-serif; }
-  main { max-width: 560px; margin: 0 auto; padding: 20px 16px 40px; display: grid; gap: 14px; }
-  h1 { font-size: 20px; margin: 0; }
-  .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 16px; display: grid; gap: 12px; }
+  html { -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; background: var(--bg); color: var(--text); min-height: 100vh;
+         font: 15px/1.45 system-ui, "Segoe UI", Roboto, sans-serif; }
+  svg.i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2;
+          stroke-linecap: round; stroke-linejoin: round; }
+  a { color: var(--accent); }
+
+  /* Top bar */
+  .top { position: sticky; top: 0; z-index: 20; height: var(--top-h); display: flex; align-items: center; gap: 10px;
+         padding: 0 16px; padding-top: env(safe-area-inset-top); background: var(--bar);
+         backdrop-filter: saturate(1.6) blur(14px); -webkit-backdrop-filter: saturate(1.6) blur(14px);
+         border-bottom: 1px solid var(--border); }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; margin-right: auto; }
+  .logo { width: 30px; height: 30px; border-radius: 9px; background: linear-gradient(135deg, var(--accent), var(--accent-2));
+          display: grid; place-items: center; color: #fff; }
+  .logo svg.i { width: 18px; height: 18px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 17px;
+          border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; font-size: 13px;
+          cursor: pointer; white-space: nowrap; }
+  .chip .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .chip.ok .dot { background: var(--on); box-shadow: 0 0 0 3px color-mix(in srgb, var(--on) 25%, transparent); }
+  .icon-btn { width: 38px; height: 38px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface);
+              color: var(--text); display: grid; place-items: center; cursor: pointer; padding: 0; }
+  .icon-btn.power.lit { background: var(--on); border-color: var(--on); color: #fff; }
+  #activity { display: none; }
+  #activity.show { display: inline-flex; background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+                   border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); }
+  #activity .pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: pulse 1.2s infinite; }
+  @keyframes pulse { 50% { opacity: .3; } }
+
+  /* Layout: bottom tabs on phones, a sidebar on wide screens */
+  .shell { display: block; }
+  nav.side { display: none; }
+  main { max-width: 680px; margin: 0 auto; padding: 16px 16px calc(var(--tab-h) + 28px + env(safe-area-inset-bottom)); }
+  nav.tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: grid; grid-auto-flow: column;
+             grid-auto-columns: 1fr; height: calc(var(--tab-h) + env(safe-area-inset-bottom));
+             padding-bottom: env(safe-area-inset-bottom); background: var(--bar); border-top: 1px solid var(--border);
+             backdrop-filter: saturate(1.6) blur(14px); -webkit-backdrop-filter: saturate(1.6) blur(14px); }
+  nav.tabs a, nav.side a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+             color: var(--muted); text-decoration: none; font-size: 11.5px; font-weight: 600; }
+  nav.tabs a.active { color: var(--accent); }
+  nav.tabs a.active svg.i { background: color-mix(in srgb, var(--accent) 15%, transparent); border-radius: 12px;
+             padding: 3px 14px; width: 50px; height: 28px; }
+  #menuBtn { display: grid; }
+  @media (min-width: 900px) {
+    .shell { display: grid; grid-template-columns: 232px 1fr; }
+    nav.tabs, #menuBtn { display: none; }
+    nav.side { display: flex; flex-direction: column; gap: 4px; position: sticky; top: var(--top-h);
+               height: calc(100vh - var(--top-h)); padding: 18px 12px; border-right: 1px solid var(--border); }
+    nav.side a { flex-direction: row; justify-content: flex-start; gap: 12px; padding: 10px 14px; border-radius: 12px;
+                 font-size: 14.5px; color: var(--text); font-weight: 500; }
+    nav.side a:hover { background: var(--surface-2); }
+    nav.side a.active { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font-weight: 600; }
+    nav.side .sep { height: 1px; background: var(--border); margin: 10px 8px; }
+    nav.side .cap { font-size: 11.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; padding: 4px 14px; }
+    main { padding: 28px 32px 48px; max-width: 760px; margin: 0; }
+  }
+
+  /* Menu sheet (phone) */
+  .sheet-bg { position: fixed; inset: 0; z-index: 40; background: rgba(0, 0, 0, .35); opacity: 0; pointer-events: none;
+              transition: opacity .2s; }
+  .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 41; background: var(--surface); border-radius: 22px 22px 0 0;
+           padding: 10px 12px calc(16px + env(safe-area-inset-bottom)); transform: translateY(105%); transition: transform .22s ease;
+           box-shadow: 0 -8px 30px rgba(0, 0, 0, .2); }
+  .sheet .grab { width: 40px; height: 4px; border-radius: 2px; background: var(--border); margin: 2px auto 10px; }
+  .sheet a { display: flex; align-items: center; gap: 14px; padding: 14px; border-radius: 14px; color: var(--text);
+             text-decoration: none; font-weight: 500; }
+  .sheet a:active, .sheet a:hover { background: var(--surface-2); }
+  .sheet a small { display: block; color: var(--muted); font-weight: 400; font-size: 12.5px; }
+  body.menu-open .sheet-bg { opacity: 1; pointer-events: auto; }
+  body.menu-open .sheet { transform: none; }
+
+  /* Views */
+  .view { display: none; gap: 14px; }
+  .view.active { display: grid; animation: in .18s ease; }
+  @keyframes in { from { opacity: 0; transform: translateY(4px); } }
+  h2 { font-size: 24px; margin: 4px 0 2px; letter-spacing: -.01em; }
+  .sub { color: var(--muted); margin: 0 0 4px; font-size: 14px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px;
+          display: grid; gap: 12px; box-shadow: var(--shadow); min-width: 0; }
+  .card-h { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+  .label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
+  .tag-exp { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding: 2px 8px;
+             border-radius: 10px; background: color-mix(in srgb, #f0a020 20%, transparent); color: #c27c00; }
   .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-  .label { font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
-  button { font: inherit; border: 1px solid var(--border); background: var(--card); color: var(--text);
-           border-radius: 10px; padding: 9px 14px; cursor: pointer; user-select: none; }
-  button:hover { border-color: var(--accent); }
-  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-  button.on { background: var(--on); border-color: var(--on); color: #fff; }
-  button.off { background: var(--off); border-color: var(--off); color: #fff; }
-  button.sel { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 600; }
-  button:disabled { opacity: .45; cursor: default; }
-  .big { flex: 1; padding: 14px; font-size: 16px; font-weight: 600; }
-  #status { font-size: 14px; color: var(--muted); }
-  #status.ok { color: var(--on); }
-  input[type=range] { flex: 1; accent-color: var(--accent); }
-  input[type=color] { width: 64px; height: 44px; border: none; background: none; padding: 0; cursor: pointer; }
-  .swatches { display: grid; grid-template-columns: repeat(8, 1fr); gap: 8px; }
-  .swatch { aspect-ratio: 1; border-radius: 50%; padding: 0; border: 2px solid var(--border); }
-  .presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; }
-  .val { min-width: 42px; text-align: right; font-variant-numeric: tabular-nums; }
-  select, input[type=number] { font: inherit; padding: 8px; border-radius: 10px; border: 1px solid var(--border);
-           background: var(--card); color: var(--text); }
-  input[type=number] { width: 80px; }
-  .disabled { opacity: .5; pointer-events: none; }
   .note { font-size: 13px; color: var(--muted); margin: 0; }
-  .slider-row .label { min-width: 104px; }
+  .val { min-width: 48px; text-align: right; font-variant-numeric: tabular-nums; font-size: 13px; color: var(--muted); }
+  .offline-dim { transition: opacity .2s; }
+  body.offline .offline-dim { opacity: .5; pointer-events: none; }
 
-  .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
-  .palettes { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 8px; }
-  .pal { padding: 6px; display: grid; gap: 4px; font-size: 13px; }
-  .pal .bar { height: 10px; border-radius: 5px; }
+  button { font: inherit; border: 1px solid var(--border); background: var(--surface); color: var(--text);
+           border-radius: 12px; padding: 9px 14px; cursor: pointer; user-select: none; -webkit-user-select: none; }
+  button:hover { border-color: color-mix(in srgb, var(--accent) 60%, var(--border)); }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 60%, var(--accent-2)));
+                   border-color: transparent; color: #fff; font-weight: 600; }
+  button.on { background: var(--on); border-color: var(--on); color: #fff; font-weight: 600; }
+  button.off { background: var(--off); border-color: var(--off); color: #fff; font-weight: 600; }
+  button.sel { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--surface)); color: var(--accent);
+               font-weight: 600; }
+  button.ghost { background: transparent; }
+  .big { flex: 1; padding: 14px; font-size: 16px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 
-  .stage { display: grid; grid-template-columns: 96px 1fr; gap: 14px; align-items: center; }
-  #preview { width: 96px; height: 96px; border-radius: 16px; background: #000; border: 1px solid var(--border);
-             transition: box-shadow .05s; }
-  .readout { display: grid; gap: 8px; }
-  #bpm { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
-  #bpm small { font-size: 13px; font-weight: 400; color: var(--muted); }
-  #scene { font-size: 13px; color: var(--muted); min-height: 18px; }
+  .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; border-radius: 14px;
+         background: var(--surface-2); }
+  .seg button { border: none; background: transparent; padding: 8px 6px; font-size: 14px; color: var(--muted); }
+  .seg button.sel { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+  .seg.wrap { grid-auto-flow: row; grid-template-columns: repeat(3, 1fr); }
+
+  input[type=range] { flex: 1; min-width: 100px; accent-color: var(--accent); height: 28px; }
+  .slider { display: grid; grid-template-columns: 112px 1fr 52px; gap: 10px; align-items: center; }
+  .slider > span:first-child { font-size: 14px; }
+  select, input[type=number], input[type=text], input[type=time] {
+    font: inherit; padding: 9px 10px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface);
+    color: var(--text); min-width: 0; }
+  input[type=number] { width: 84px; }
+  input[type=text] { flex: 1; }
+  label.check { display: flex; gap: 8px; align-items: center; font-size: 14px; cursor: pointer; }
+  label.check input { accent-color: var(--accent); width: 18px; height: 18px; }
+  details > summary { cursor: pointer; font-weight: 600; list-style: none; display: flex; align-items: center; gap: 8px; }
+  details > summary::before { content: '›'; font-size: 20px; line-height: 1; transition: transform .15s; color: var(--muted); }
+  details[open] > summary::before { transform: rotate(90deg); }
+  details > .body { display: grid; gap: 12px; margin-top: 12px; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chips:empty::before { content: attr(data-empty); color: var(--muted); font-size: 13px; }
+  .pill { display: inline-flex; align-items: stretch; border: 1px solid var(--border); border-radius: 12px; overflow: hidden;
+          background: var(--surface); }
+  .pill button { border: none; border-radius: 0; padding: 8px 12px; background: transparent; display: inline-flex; align-items: center; gap: 8px; }
+  .pill button + button { border-left: 1px solid var(--border); color: var(--muted); padding: 8px 10px; }
+  .pill .sw { width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, .15); }
+  .grid-btns { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+
+  /* Color view */
+  .hero { display: grid; grid-template-columns: auto 1fr; gap: 18px; align-items: center; }
+  .orb { width: 112px; height: 112px; border-radius: 50%; position: relative; background: #fff; cursor: pointer;
+         box-shadow: 0 0 0 6px var(--surface-2), 0 10px 40px -6px var(--glow, #fff); transition: box-shadow .2s, background .2s; }
+  .orb input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+  .hexline { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+  .swatches { display: grid; grid-template-columns: repeat(8, 1fr); gap: 8px; }
+  .swatch { aspect-ratio: 1; border-radius: 50%; padding: 0; border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--border); }
+  .swatch:hover { transform: scale(1.08); }
+
+  /* Music view */
+  .stage { display: grid; grid-template-columns: 96px 1fr; gap: 16px; align-items: center; }
+  .preview { width: 96px; height: 96px; border-radius: 22px; background: #000; border: 1px solid var(--border); transition: box-shadow .05s; }
+  .readout { display: grid; gap: 8px; min-width: 0; }
+  #bpm { font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; }
+  #bpm small { font-size: 13px; font-weight: 500; color: var(--muted); }
+  #sceneText { font-size: 13px; color: var(--muted); min-height: 18px; }
   .dots { display: flex; gap: 8px; }
-  .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--border); }
-  .dot.lit { background: var(--accent); }
-  .dot.lit.down { background: var(--off); }
-  #energy { height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; }
-  #energy div { height: 100%; width: 0; background: var(--accent); }
-
+  .dots span { width: 14px; height: 14px; border-radius: 50%; background: var(--border); }
+  .dots span.lit { background: var(--accent); }
+  .dots span.lit.down { background: var(--off); }
+  .meter { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
+  .meter div { height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
+  .palettes { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+  .pal { padding: 8px; display: grid; gap: 6px; font-size: 13px; text-align: left; position: relative; }
+  .pal .bar { height: 12px; border-radius: 6px; }
+  .pal .edit { position: absolute; top: 4px; right: 6px; font-size: 12px; color: var(--muted); }
   .dj { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-  .dj button { padding: 16px 8px; font-weight: 700; letter-spacing: .05em; }
+  .dj button { padding: 18px 8px; font-weight: 800; letter-spacing: .06em; border-radius: 14px; }
   .dj button.active { background: var(--text); color: var(--bg); }
   .dj kbd { display: block; font: 11px ui-monospace, monospace; opacity: .6; font-weight: 400; margin-top: 2px; }
-  label.check { display: flex; gap: 8px; align-items: center; font-size: 14px; cursor: pointer; }
-  label.check input { accent-color: var(--accent); width: 16px; height: 16px; }
+  .when-strip { display: none; }
+  body.src-strip .when-strip { display: grid; }
+  body.src-strip .when-app { display: none; }
 
-  .chip { width: 44px; height: 44px; border-radius: 10px; background: #000; border: 1px solid var(--border); flex: none; }
+  /* Effects view */
+  .fx { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+  .fx button { display: grid; gap: 8px; padding: 10px; text-align: left; font-weight: 600; font-size: 14px; }
+  .fx .strip-prev { height: 22px; border-radius: 8px; }
+  .colorlist { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .colorlist .c { position: relative; width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--border); overflow: hidden; }
+  .colorlist .c input { position: absolute; inset: -6px; width: 52px; height: 52px; border: none; padding: 0; cursor: pointer; }
+  .colorlist .c button { position: absolute; top: -1px; right: -1px; width: 18px; height: 18px; padding: 0; border-radius: 0 0 0 8px;
+                         font-size: 11px; line-height: 1; border: none; background: rgba(0, 0, 0, .55); color: #fff; }
+  .colorlist .add { width: 40px; height: 40px; padding: 0; border-style: dashed; font-size: 20px; color: var(--muted); }
 
-  #strips { display: grid; gap: 8px; }
-  #strips:empty { display: none; }
-  .strip { display: grid; grid-template-columns: 1fr auto auto auto; gap: 6px; align-items: center; }
-  .strip button { padding: 6px 12px; }
-  .strip .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .strip .name small { display: block; color: var(--muted); font-size: 12px; }
-  .strip.dim .name { opacity: .55; }
-
-  .tags { display: flex; flex-wrap: wrap; gap: 8px; }
-  .tag { display: inline-flex; }
-  .tag button:first-child { border-radius: 10px 0 0 10px; }
-  .tag button.x { border-radius: 0 10px 10px 0; border-left: none; padding: 9px 10px; color: var(--muted); }
-  input[type=text], input[type=time] { font: inherit; padding: 8px; border-radius: 10px; border: 1px solid var(--border);
-           background: var(--card); color: var(--text); }
-  input[type=text] { flex: 1; min-width: 120px; }
+  /* Strips, schedules */
+  .list { display: grid; gap: 8px; }
+  .list:empty { display: none; }
+  .item { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; padding: 10px 12px;
+          border-radius: 14px; background: var(--surface-2); }
+  .item .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .item small { display: block; color: var(--muted); font-size: 12.5px; font-weight: 400; white-space: normal; }
+  .item .acts { display: flex; gap: 6px; }
+  .item .acts button { padding: 7px 11px; }
+  .item.dim .name, .item.dim .when { opacity: .55; }
+  .badge { width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; background: var(--surface); color: var(--accent); }
+  .when { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
   .days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
-  .days button { padding: 7px 0; font-size: 13px; }
-  #schedules { display: grid; gap: 8px; }
-  #schedules:empty { display: none; }
-  .sched { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; }
-  .sched .when { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
-  .sched small { display: block; color: var(--muted); font-size: 12px; }
-  .sched.dim .when, .sched.dim div { opacity: .5; }
+  .days button { padding: 8px 0; font-size: 13px; }
+
+  .banner { display: none; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px;
+            background: color-mix(in srgb, var(--accent) 10%, var(--surface)); border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border)); }
+  body.offline .banner { display: flex; }
+  .banner p { margin: 0; flex: 1; font-size: 14px; }
+
+  dialog { border: none; border-radius: 22px; padding: 20px; width: min(440px, calc(100vw - 32px)); background: var(--surface);
+           color: var(--text); box-shadow: 0 20px 60px rgba(0, 0, 0, .35); }
+  dialog::backdrop { background: rgba(0, 0, 0, .4); }
+  dialog form { display: grid; gap: 14px; }
+  dialog h3 { margin: 0; font-size: 18px; }
+  .actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+  .toast { position: fixed; left: 50%; bottom: calc(var(--tab-h) + 24px + env(safe-area-inset-bottom)); transform: translateX(-50%) translateY(20px);
+           background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 12px; font-size: 14px; opacity: 0;
+           transition: .2s; pointer-events: none; z-index: 60; max-width: calc(100vw - 32px); }
+  .toast.show { opacity: 1; transform: translateX(-50%); }
+  @media (min-width: 900px) { .toast { bottom: 28px; } }
+  @media (max-width: 420px) {
+    .slider { grid-template-columns: 92px 1fr 46px; }
+    .hero { grid-template-columns: 1fr; justify-items: center; text-align: center; }
+    .stage { grid-template-columns: 80px 1fr; }
+    .preview { width: 80px; height: 80px; }
+    .brand span { display: none; }
+  }
 </style>
 </head>
-<body>
-<main>
-  <div class="row" style="justify-content:space-between">
-    <h1>Wall LED</h1>
-    <span id="status">Not connected</span>
-  </div>
+<body class="offline">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-color" viewBox="0 0 24 24"><path d="M12 3a9 9 0 0 0 0 18c1.1 0 1.6-.9 1.6-1.7 0-1.2-.9-1.6-.9-2.6 0-.9.8-1.6 1.7-1.6H17a4 4 0 0 0 4-4c0-4.4-4-8.1-9-8.1z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10.5" cy="7" r="1.2"/><circle cx="15.5" cy="7.5" r="1.2"/></symbol>
+  <symbol id="i-fx" viewBox="0 0 24 24"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2 2.2.8-2.2.8L19 21l-.8-2.2-2.2-.8 2.2-.8z"/></symbol>
+  <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></symbol>
+  <symbol id="i-screen" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v9"/><path d="M6.3 7.3a8 8 0 1 0 11.4 0"/></symbol>
+  <symbol id="i-bt" viewBox="0 0 24 24"><path d="M7 7l10 10-5 4V3l5 4L7 17"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 16v-5M12 8h.01"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></symbol>
+</svg>
 
-  <div class="card">
-    <div class="row">
-      <button id="connect" class="primary big">Connect</button>
+<header class="top">
+  <div class="brand"><div class="logo"><svg class="i"><use href="#i-fx"/></svg></div><span>Wall LED</span></div>
+  <button class="chip" id="activity" title="Stop"><span class="pulse"></span><span id="activityText"></span><svg class="i" style="width:14px;height:14px"><use href="#i-stop"/></svg></button>
+  <button class="chip" id="stripChip" title="Strips"><span class="dot"></span><span id="status">Not connected</span></button>
+  <button class="icon-btn power" id="powerBtn" title="Power: all strips"><svg class="i"><use href="#i-power"/></svg></button>
+  <button class="icon-btn" id="menuBtn" title="Menu"><svg class="i"><use href="#i-menu"/></svg></button>
+</header>
+
+<div class="shell">
+  <nav class="side" id="side">
+    <a href="#color"><svg class="i"><use href="#i-color"/></svg>Color</a>
+    <a href="#effects"><svg class="i"><use href="#i-fx"/></svg>Effects</a>
+    <a href="#music"><svg class="i"><use href="#i-music"/></svg>Music</a>
+    <a href="#screen" class="pc-only"><svg class="i"><use href="#i-screen"/></svg>Screen sync</a>
+    <div class="sep"></div>
+    <a href="#strips"><svg class="i"><use href="#i-bt"/></svg>Strips</a>
+    <a href="#schedules"><svg class="i"><use href="#i-clock"/></svg>Schedules</a>
+    <a href="#settings"><svg class="i"><use href="#i-gear"/></svg>Settings</a>
+    <a href="#about"><svg class="i"><use href="#i-info"/></svg>About</a>
+  </nav>
+
+  <main>
+    <div class="banner" id="banner">
+      <svg class="i" style="color:var(--accent)"><use href="#i-bt"/></svg>
+      <p id="bannerText">No strip connected.</p>
+      <button class="primary" id="bannerConnect">Connect</button>
     </div>
-    <div id="strips"></div>
-    <p class="note" id="hint">Close the LED LAMP app on your phone first: the strip accepts only one connection at a time. Use Chrome or Edge. No strip? <a href="?demo">Try the demo</a>.</p>
-  </div>
 
-  <div id="controls" class="disabled" style="display:grid;gap:14px">
-    <div class="card">
-      <div class="row">
-        <button id="pon" class="on big">On</button>
-        <button id="poff" class="off big">Off</button>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="label">Music</div>
-      <div class="seg" id="source">
-        <button data-v="mic" class="sel">🎤 Microphone</button>
-        <button data-v="pc">🔊 Computer sound</button>
-      </div>
-      <div class="row">
-        <button id="micBtn" class="primary big">Start the show</button>
+    <!-- COLOR -->
+    <section class="view" id="v-color">
+      <div class="card offline-dim">
+        <div class="hero">
+          <label class="orb" id="orb" title="Pick a color"><input type="color" id="color" value="#ffffff"></label>
+          <div style="display:grid;gap:10px;min-width:0;width:100%">
+            <div class="hexline" id="hex">#FFFFFF</div>
+            <div class="row" style="flex-wrap:nowrap">
+              <button class="on big" id="pon">On</button>
+              <button class="off big" id="poff">Off</button>
+            </div>
+          </div>
+        </div>
+        <div class="slider"><span>Brightness</span><input type="range" id="bright" min="1" max="100" value="100"><span class="val" id="brightVal">100%</span></div>
+        <div class="swatches" id="swatches"></div>
       </div>
 
-      <div class="stage">
-        <div id="preview"></div>
-        <div class="readout">
-          <div id="bpm">--- <small>BPM</small></div>
-          <div class="dots"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
-          <div id="energy"><div></div></div>
-          <div id="scene">Not listening</div>
+      <div class="card offline-dim">
+        <div class="card-h"><span class="label">Your scenes</span><button id="sceneSave"><svg class="i" style="width:16px;height:16px;vertical-align:-3px"><use href="#i-plus"/></svg> Save current</button></div>
+        <div class="chips" id="scenes" data-empty="Save the current color, brightness and effect as a scene to bring it back with one tap."></div>
+      </div>
+
+      <div class="card offline-dim">
+        <span class="label">Presets</span>
+        <div class="chips" id="presets"></div>
+      </div>
+    </section>
+
+    <!-- EFFECTS -->
+    <section class="view" id="v-effects">
+      <div class="card offline-dim">
+        <div class="card-h"><span class="label">Animated effects</span><span class="note" id="fxNow"></span></div>
+        <div class="fx" id="appFx"></div>
+        <div class="row"><span style="font-size:14px">Colors</span><select id="fxTheme" style="flex:1"></select></div>
+        <div class="slider"><span>Speed</span><input type="range" id="fxSpeed" min="10" max="400" value="100"><span class="val" id="fxSpeedVal">1.0×</span></div>
+        <p class="note">The app animates these itself by sending colors to the strips, so they work on any controller and with several strips in sync. They run while this page is open.</p>
+      </div>
+
+      <div class="card offline-dim">
+        <div class="card-h"><span class="label">Controller effects</span><button id="effFav" title="Add to favorites"><svg class="i" style="width:16px;height:16px;vertical-align:-3px"><use href="#i-star"/></svg> Favorite</button></div>
+        <div class="row">
+          <button id="effPrev">◀</button>
+          <input type="number" id="effNum" min="1" max="210" value="1">
+          <button id="effNext">▶</button>
+          <button id="effStop" style="margin-left:auto">Stop effect</button>
+        </div>
+        <div class="chips" id="effFavs" data-empty="The controller has 210 built-in effects. Step through them with ◀ ▶ and star the ones you like."></div>
+      </div>
+
+      <div class="card offline-dim">
+        <div class="card-h"><span class="label">Custom pattern</span><span class="tag-exp">Experimental</span></div>
+        <p class="note">Your own colors, run by the controller itself. Pick up to 16 colors, a mode and a direction, then send.</p>
+        <div class="colorlist" id="cpColors"></div>
+        <div class="row">
+          <select id="cpMode" style="flex:1"></select>
+          <div class="seg" id="cpDir" style="flex:1"><button data-v="0" class="sel">Forward</button><button data-v="1">Reverse</button></div>
+        </div>
+        <div class="row"><button class="primary big" id="cpSend">Send to the strips</button></div>
+        <p class="note">These commands come from other people's notes on LEDDMX controllers and haven't been checked on every model.</p>
+      </div>
+    </section>
+
+    <!-- MUSIC -->
+    <section class="view" id="v-music">
+      <div class="card offline-dim">
+        <div class="seg" id="source">
+          <button data-v="mic" class="sel"><svg class="i" style="width:16px;height:16px;vertical-align:-3px"><use href="#i-mic"/></svg> Microphone</button>
+          <button data-v="pc">Computer sound</button>
+          <button data-v="strip">Strip mic</button>
+        </div>
+        <div class="row"><button id="micBtn" class="primary big"><svg class="i"><use href="#i-play"/></svg><span>Start the show</span></button></div>
+
+        <div class="stage when-app">
+          <div class="preview" id="preview"></div>
+          <div class="readout">
+            <div id="bpm">--- <small>BPM</small></div>
+            <div class="dots"><span></span><span></span><span></span><span></span></div>
+            <div class="meter" id="energy"><div></div></div>
+            <div id="sceneText">Not listening</div>
+          </div>
+        </div>
+        <div class="row when-app">
+          <button id="tapBtn" style="flex:2">Tap the beat</button>
+          <button id="halfBtn" style="flex:1" title="Half tempo">½×</button>
+          <button id="dblBtn" style="flex:1" title="Double tempo">2×</button>
+        </div>
+
+        <div class="when-strip" style="gap:12px">
+          <div class="card-h"><span class="label">Strip microphone</span><span class="tag-exp">Experimental</span></div>
+          <div class="row"><span style="font-size:14px">Effect</span><select id="micEq" style="flex:1"></select></div>
+          <p class="note">The strip listens with its own microphone and makes its own effects. This app can't hear that microphone, so BPM, show modes, color themes and DJ controls don't apply. Not every controller has a microphone.</p>
         </div>
       </div>
 
-      <div class="label">Mode</div>
-      <div class="seg" id="modes">
-        <button data-v="show" class="sel">Show</button>
-        <button data-v="strobe">Strobe</button>
-        <button data-v="pulse">Pulse</button>
-        <button data-v="spectrum">Spectrum</button>
+      <div class="card offline-dim when-app">
+        <span class="label">Mode</span>
+        <div class="seg wrap" id="modes">
+          <button data-v="show" class="sel">Show</button>
+          <button data-v="wave">Wave</button>
+          <button data-v="bass">Bass</button>
+          <button data-v="strobe">Strobe</button>
+          <button data-v="pulse">Pulse</button>
+          <button data-v="spectrum">Spectrum</button>
+        </div>
+        <p class="note" id="modeNote"></p>
+        <div class="card-h"><span class="label">Colors</span><button id="themeNew"><svg class="i" style="width:16px;height:16px;vertical-align:-3px"><use href="#i-plus"/></svg> New theme</button></div>
+        <div class="palettes" id="palettes"></div>
       </div>
 
-      <div class="label">Colors</div>
-      <div class="palettes" id="palettes"></div>
-
-      <div class="row slider-row">
-        <span class="label">Sensitivity</span>
-        <input type="range" id="sens" min="30" max="300" value="100">
-        <span class="val" id="sensVal">100%</span>
-      </div>
-      <div class="row slider-row">
-        <span class="label">Flash length</span>
-        <input type="range" id="flash" min="0" max="100" value="35">
-        <span class="val" id="flashVal">35%</span>
-      </div>
-      <div class="row slider-row">
-        <span class="label">Ambient glow</span>
-        <input type="range" id="glow" min="0" max="40" value="0">
-        <span class="val" id="glowVal">0%</span>
-      </div>
-      <div class="row slider-row">
-        <span class="label">Delay fix</span>
-        <input type="range" id="lead" min="0" max="250" value="90" step="10">
-        <span class="val" id="leadVal">90 ms</span>
-      </div>
-      <div class="row">
-        <label class="check"><input type="checkbox" id="lock" checked> Lock to tempo</label>
-        <label class="check"><input type="checkbox" id="accent" checked> White hit on beat 1</label>
-        <label class="check"><input type="checkbox" id="autoDrop" checked> Auto drop</label>
+      <div class="card offline-dim when-app">
+        <div class="card-h"><span class="label">Music presets</span><button id="presetSave"><svg class="i" style="width:16px;height:16px;vertical-align:-3px"><use href="#i-plus"/></svg> Save current</button></div>
+        <div class="chips" id="musicPresets" data-empty="Save the mode, colors and the settings below as a preset."></div>
+        <details>
+          <summary>Fine-tune</summary>
+          <div class="body">
+            <div class="slider"><span>Sensitivity</span><input type="range" id="sens" min="30" max="300" value="100"><span class="val" id="sensVal">100%</span></div>
+            <div class="slider"><span>Flash strength</span><input type="range" id="strength" min="20" max="100" value="100"><span class="val" id="strengthVal">100%</span></div>
+            <div class="slider"><span>Flash length</span><input type="range" id="flash" min="0" max="100" value="35"><span class="val" id="flashVal">35%</span></div>
+            <div class="slider"><span>Ambient glow</span><input type="range" id="glow" min="0" max="40" value="0"><span class="val" id="glowVal">0%</span></div>
+            <div class="slider"><span>Delay fix</span><input type="range" id="lead" min="0" max="250" value="90" step="10"><span class="val" id="leadVal">90 ms</span></div>
+            <div class="row"><span style="font-size:14px">New color every</span>
+              <div class="seg" id="every" style="flex:1"><button data-v="1" class="sel">beat</button><button data-v="2">2 beats</button><button data-v="4">bar</button></div>
+            </div>
+            <div class="row">
+              <label class="check"><input type="checkbox" id="lock" checked> Lock to tempo</label>
+              <label class="check"><input type="checkbox" id="accent" checked> White hit on beat 1</label>
+              <label class="check"><input type="checkbox" id="autoDrop" checked> Auto drop</label>
+            </div>
+            <p class="note">Delay fix fires each flash this much early, to cancel out the Bluetooth delay. Raise it if the light lags the music.</p>
+          </div>
+        </details>
       </div>
 
-      <div class="label">DJ</div>
-      <div class="dj">
-        <button id="djStrobe">STROBE<kbd>hold Space</kbd></button>
-        <button id="djBlack">BLACKOUT<kbd>hold B</kbd></button>
-        <button id="djDrop">DROP!<kbd>D</kbd></button>
+      <div class="card offline-dim when-app">
+        <span class="label">DJ</span>
+        <div class="dj">
+          <button id="djStrobe">STROBE<kbd>hold Space</kbd></button>
+          <button id="djBlack">BLACKOUT<kbd>hold B</kbd></button>
+          <button id="djDrop">DROP!<kbd>D</kbd></button>
+        </div>
+        <p class="note" id="musicNote">Computer sound: when the browser asks what to share, pick <b>Entire screen</b> and turn on <b>Share system audio</b>. Keys while the show runs: 1–9 color themes, M next mode, T tap the beat.</p>
       </div>
-      <p class="note">Computer sound: when Edge asks what to share, pick <b>Entire screen</b> and turn on <b>Share system audio</b>. Keys: 1–7 colors, M next mode. Picking a color, preset or effect below stops the show.</p>
+    </section>
+
+    <!-- SCREEN -->
+    <section class="view" id="v-screen">
+      <div class="card offline-dim" id="screenCard">
+        <div class="stage">
+          <div class="preview" id="screenPreview"></div>
+          <div class="readout">
+            <div style="font-weight:700;font-size:18px">Screen sync</div>
+            <p class="note" id="screenNote">The strips follow the colors on your screen, like an ambient light behind a TV or monitor. It keeps going while this tab is in the background.</p>
+          </div>
+        </div>
+        <div class="row"><button id="screenBtn" class="primary big"><svg class="i"><use href="#i-play"/></svg><span>Sync with the screen</span></button></div>
+        <div class="seg" id="screenMode"><button data-v="vivid" class="sel">Vivid</button><button data-v="average">Average</button></div>
+        <div class="slider"><span>Smoothing</span><input type="range" id="smooth" min="0" max="95" value="60"><span class="val" id="smoothVal">60%</span></div>
+      </div>
+    </section>
+
+    <!-- STRIPS -->
+    <section class="view" id="v-strips">
+      <div><h2>Strips</h2><p class="sub">Every command goes to all connected strips, in sync.</p></div>
+      <div class="card">
+        <div class="list" id="strips"></div>
+        <div class="row"><button id="connect" class="primary big"><svg class="i"><use href="#i-bt"/></svg><span>Connect</span></button></div>
+        <p class="note" id="hint">Close the LED LAMP app on your phone first: a strip accepts only one connection at a time. Use Chrome or Edge. No strip? <a href="?demo">Try the demo</a>.</p>
+      </div>
+    </section>
+
+    <!-- SCHEDULES -->
+    <section class="view" id="v-schedules">
+      <div><h2>Schedules</h2><p class="sub" id="schNote">Schedules run while this page is open, even in a background tab, and a strip is connected.</p></div>
+      <div class="card">
+        <div class="list" id="schedules"></div>
+        <span class="label">New schedule</span>
+        <div class="row">
+          <input type="time" id="schAt" value="07:00" required>
+          <select id="schAction">
+            <option value="scene">Scene</option>
+            <option value="wake">Wake-up fade to</option>
+            <option value="off">Turn off</option>
+          </select>
+          <select id="schScene" style="flex:1"></select>
+          <span id="schMinWrap" class="row" style="gap:6px"><span>over</span><input type="number" id="schMin" min="1" max="60" value="20"><span>min</span></span>
+        </div>
+        <div class="days" id="schDays"></div>
+        <div class="row"><button id="schAdd" class="primary">Add schedule</button></div>
+        <p class="note">A wake-up fade starts that many minutes early and reaches full brightness at the time you set.</p>
+      </div>
+    </section>
+
+    <!-- SETTINGS -->
+    <section class="view" id="v-settings">
+      <div><h2>Settings</h2></div>
+      <div class="card">
+        <span class="label">Appearance</span>
+        <div class="seg" id="appearance"><button data-v="auto" class="sel">Auto</button><button data-v="light">Light</button><button data-v="dark">Dark</button></div>
+      </div>
+      <div class="card">
+        <span class="label">Your color themes</span>
+        <div class="list" id="themeList"></div>
+        <div class="row"><button id="themeNew2"><svg class="i" style="width:16px;height:16px;vertical-align:-3px"><use href="#i-plus"/></svg> New theme</button></div>
+        <p class="note">Themes are used by the music show and the animated effects.</p>
+      </div>
+      <div class="card">
+        <span class="label">Your data</span>
+        <p class="note">Scenes, themes, music presets, favorites and schedules are saved on this device. Export them to move them to another browser or phone.</p>
+        <div class="row">
+          <button id="exportBtn">Export</button>
+          <button id="importBtn">Import</button>
+          <input type="file" id="importFile" accept="application/json,.json" hidden>
+          <button id="resetBtn" class="ghost" style="margin-left:auto;color:var(--off)">Reset everything</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ABOUT -->
+    <section class="view" id="v-about">
+      <div><h2>About</h2></div>
+      <div class="card">
+        <p style="margin:0">Wall LED controls LEDDMX Bluetooth LED strips, the ones that come with the <i>LED LAMP</i> app, from a browser or an Android phone. Open source under the MIT license.</p>
+        <p class="note">Source and Android app: <a href="https://github.com/heditrigui/wall-led" target="_blank" rel="noopener">github.com/heditrigui/wall-led</a>. Tempo detection from <a href="https://github.com/heditrigui/beatsense" target="_blank" rel="noopener">BeatSense</a>.</p>
+        <p class="note">Commands marked <span class="tag-exp">Experimental</span> come from other people's notes on these controllers and may not work on every model.</p>
+        <div class="row"><a href="?demo" id="demoLink"><button>Try the demo</button></a></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<nav class="tabs" id="tabs">
+  <a href="#color"><svg class="i"><use href="#i-color"/></svg>Color</a>
+  <a href="#effects"><svg class="i"><use href="#i-fx"/></svg>Effects</a>
+  <a href="#music"><svg class="i"><use href="#i-music"/></svg>Music</a>
+  <a href="#screen" class="pc-only"><svg class="i"><use href="#i-screen"/></svg>Screen</a>
+</nav>
+
+<div class="sheet-bg" id="sheetBg"></div>
+<div class="sheet" id="sheet">
+  <div class="grab"></div>
+  <a href="#strips"><span class="badge"><svg class="i"><use href="#i-bt"/></svg></span><span>Strips<small>Connect, add and switch strips</small></span></a>
+  <a href="#schedules"><span class="badge"><svg class="i"><use href="#i-clock"/></svg></span><span>Schedules<small>Scenes on a timer, wake-up fade</small></span></a>
+  <a href="#settings"><span class="badge"><svg class="i"><use href="#i-gear"/></svg></span><span>Settings<small>Appearance, themes, your data</small></span></a>
+  <a href="#about"><span class="badge"><svg class="i"><use href="#i-info"/></svg></span><span>About</span></a>
+</div>
+
+<dialog id="nameDlg">
+  <form method="dialog">
+    <h3 id="nameTitle">Save</h3>
+    <input type="text" id="nameInput" maxlength="24" required>
+    <div class="actions"><button value="cancel" formnovalidate>Cancel</button><button value="ok" class="primary">Save</button></div>
+  </form>
+</dialog>
+
+<dialog id="themeDlg">
+  <form method="dialog">
+    <h3 id="themeTitle">New color theme</h3>
+    <input type="text" id="themeName" maxlength="20" placeholder="Name" required>
+    <div class="colorlist" id="themeColors"></div>
+    <div class="actions">
+      <button value="delete" id="themeDelete" formnovalidate class="ghost" style="margin-right:auto;color:var(--off)">Delete</button>
+      <button value="cancel" formnovalidate>Cancel</button><button value="ok" class="primary">Save</button>
     </div>
+  </form>
+</dialog>
 
-    <div class="card" id="screenCard">
-      <div class="label">Screen sync</div>
-      <div class="row">
-        <div id="screenPreview" class="chip"></div>
-        <button id="screenBtn" class="primary big">Sync with the screen</button>
-      </div>
-      <div class="seg" id="screenMode">
-        <button data-v="vivid" class="sel">Vivid</button>
-        <button data-v="average">Average</button>
-      </div>
-      <div class="row slider-row">
-        <span class="label">Smoothing</span>
-        <input type="range" id="smooth" min="0" max="95" value="60">
-        <span class="val" id="smoothVal">60%</span>
-      </div>
-      <p class="note" id="screenNote">The strip follows the colors on your screen, like an ambient light behind a TV or monitor. Pick the screen or window to follow; it keeps going while this tab is in the background.</p>
-    </div>
-
-    <div class="card">
-      <div class="label">Color</div>
-      <div class="row">
-        <input type="color" id="color" value="#ffffff">
-        <span id="hex" class="val" style="text-align:left">#FFFFFF</span>
-      </div>
-      <div class="swatches" id="swatches"></div>
-    </div>
-
-    <div class="card">
-      <div class="label">Brightness</div>
-      <div class="row">
-        <input type="range" id="bright" min="1" max="100" value="100">
-        <span class="val" id="brightVal">100%</span>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="label">Presets</div>
-      <div class="presets" id="presets"></div>
-    </div>
-
-    <div class="card">
-      <div class="label">Scenes</div>
-      <div class="tags" id="scenes"></div>
-      <div class="row">
-        <input type="text" id="sceneName" placeholder="Name, e.g. Sofa evening" maxlength="24">
-        <button id="sceneSave">Save current</button>
-      </div>
-      <p class="note">A scene keeps the current color, brightness and effect, so you can bring it back with one tap or schedule it.</p>
-    </div>
-
-    <div class="card">
-      <div class="label">Built-in effects</div>
-      <div class="presets" id="effects"></div>
-      <div class="row">
-        <button id="effPrev">◀</button>
-        <input type="number" id="effNum" min="1" max="210" value="1">
-        <button id="effNext">▶</button>
-        <button id="effStop">Stop effect</button>
-      </div>
-      <p class="note">The controller has 210 built-in effects. Step through them with ◀ ▶.</p>
-    </div>
-  </div>
-
-  <div class="card">
-    <div class="label">Schedules</div>
-    <div id="schedules"></div>
-    <div class="row">
-      <input type="time" id="schAt" value="07:00" required>
-      <select id="schAction">
-        <option value="scene">Scene</option>
-        <option value="wake">Wake-up fade to</option>
-        <option value="off">Turn off</option>
-      </select>
-      <select id="schScene"></select>
-      <span id="schMinWrap" class="row" style="gap:6px"><span>over</span><input type="number" id="schMin" min="1" max="60" value="20"><span>min</span></span>
-    </div>
-    <div class="days" id="schDays"></div>
-    <div class="row"><button id="schAdd" class="primary">Add schedule</button></div>
-    <p class="note" id="schNote">Schedules run while this page is open, even in a background tab, and a strip is connected. A wake-up fade starts that many minutes early and reaches full brightness at the time you set.</p>
-  </div>
-</main>
-
+<div class="toast" id="toast"></div>
 <!-- Tempo detector from BeatSense (https://github.com/heditrigui/beatsense, docs/tempo.js),
      MIT License, Copyright (c) 2026 The BeatSense contributors. Copied in so this page stays one file. -->
 <script data-test>
@@ -551,7 +840,12 @@
 // Beat clock for the music show, locked to the tempo detector: the detector's period and last
 // beat set the clock, and later estimates nudge its phase so small errors don't jump.
 class BeatClock {
-  constructor() { this.locked = false; this.period = 0.5; this.next = 0; this.lastBeat = -9; this.misses = 0; this.outliers = 0; }
+  constructor() {
+    this.locked = false; this.period = 0.5; this.next = 0; this.lastBeat = -9;
+    this.misses = 0; this.outliers = 0; this.outlierOff = 0;
+    this.mult = 1; // 2 = half tempo, 0.5 = double tempo, relative to the detector
+    this.taps = []; this.matchTaps = false;
+  }
 
   /** est: TempoDetector.estimate() made with audio up to time now (seconds). */
   update(est, now) {
@@ -561,22 +855,33 @@ class BeatClock {
       return;
     }
     this.misses = 0;
+    // After tapping, follow the detector at whichever multiple of its tempo matches the taps.
+    if (this.matchTaps) {
+      this.mult = [0.5, 1, 2].reduce((a, m) => Math.abs(est.periodSec * m - this.period) < Math.abs(est.periodSec * a - this.period) ? m : a);
+      this.matchTaps = false;
+    }
+    const periodSec = est.periodSec * this.mult;
     // A beat time according to the detector. Its onsets show up ~22 ms after the attack
     // (half an analysis frame), so move them back.
     const grid = now - est.lastBeatAgoSec - 0.022;
-    if (!this.locked || Math.abs(est.periodSec - this.period) > this.period * 0.04) {
-      this.period = est.periodSec;
+    if (!this.locked || Math.abs(periodSec - this.period) > this.period * 0.04) {
+      this.period = periodSec;
       this.next = grid + Math.ceil((now - grid) / this.period - 0.25) * this.period;
       this.locked = true;
       return;
     }
-    this.period += (est.periodSec - this.period) * 0.3;
+    this.period += (periodSec - this.period) * 0.3;
     // Phase error in beats, -0.5..0.5. Small errors are eased out. A big one is often the
-    // detector briefly hearing the off-beat, so the clock only jumps if it persists.
+    // detector hearing the off-beat (hi-hats) for a couple of seconds, so the clock only jumps
+    // when the same new phase holds for about 4 s of estimates.
     let off = (grid - this.next) / this.period;
     off -= Math.round(off);
-    if (Math.abs(off) < 0.15) { this.next += off * this.period * 0.5; this.outliers = 0; }
-    else if (++this.outliers >= 3) { this.next += off * this.period; this.outliers = 0; }
+    if (Math.abs(off) < 0.15) { this.next += off * this.period * 0.5; this.outliers = 0; return; }
+    let drift = off - this.outlierOff;
+    drift -= Math.round(drift);
+    this.outliers = this.outliers && Math.abs(drift) < 0.1 ? this.outliers + 1 : 1;
+    this.outlierOff = off;
+    if (this.outliers >= 8) { this.next += off * this.period; this.outliers = 0; }
   }
 
   /** True once per beat, lead seconds before it, so light and sound land together. */
@@ -587,6 +892,29 @@ class BeatClock {
     this.lastBeat = this.next;
     this.next += this.period;
     return true;
+  }
+
+  /** Tap along with the music: from the third tap the clock takes the taps' tempo and phase. */
+  tap(now) {
+    if (this.taps.length && now - this.taps[this.taps.length - 1] > 2) this.taps = [];
+    this.taps.push(now);
+    if (this.taps.length > 8) this.taps.shift();
+    if (this.taps.length < 3) return false;
+    this.period = (now - this.taps[0]) / (this.taps.length - 1);
+    this.lastBeat = now;
+    this.next = now + this.period;
+    this.locked = true;
+    this.misses = this.outliers = 0;
+    this.matchTaps = true;
+    return true;
+  }
+
+  /** Halves (k = 2) or doubles (k = 0.5) the tempo, keeping the beat phase. */
+  scaleTempo(k) {
+    const m = this.mult * k;
+    if (m < 0.25 || m > 4) return;
+    this.mult = m;
+    this.period *= k;
   }
 
   get bpm() { return this.locked ? 60 / this.period : 0; }
@@ -635,10 +963,10 @@ function fadeLevel(t, total, target) {
   return Math.max(1, Math.round(target * Math.min(1, Math.max(0, t / total)) ** 2));
 }
 </script>
-<script>
+<script data-test>
 // LEDDMX-xx controller (LED LAMP app). Service ffe0, characteristic ffe1, 9-byte frames.
-// Verified on LEDDMX-03-CC00: power on/off, color, brightness, effects.
-const SERVICE = 0xffe0, CHAR = 0xffe1;
+// Verified on LEDDMX-03-CC00: power on/off, color, brightness, effects. The microphone and
+// custom pattern frames come from ScreenSYNC and LEDDMX-00's notes and are not verified here.
 const frame = (...b) => new Uint8Array(b);
 const CMD = {
   on:     () => frame(0x7b, 0x00, 0x04, 0x01, 0x00, 0x00, 0xff, 0x00, 0xbf),
@@ -646,10 +974,177 @@ const CMD = {
   color:  (r, g, b) => frame(0x7b, 0xff, 0x07, r, g, b, 0x00, 0xff, 0xbf),
   bright: (p) => frame(0x7b, 0xff, 0x01, Math.floor(p * 32 / 100), p, 0x00, 0xff, 0xff, 0xbf),
   effect: (i) => frame(0x7b, 0xff, 0x03, i, 0xff, 0xff, 0xff, 0xff, 0xbf),
+  // Experimental: the controller's own microphone. eq 0 turns it off, 1-255 pick its effect.
+  mic:    (eq) => frame(0x7b, 0xff, 0x0b, eq, 0x00, 0xff, 0xff, 0xff, 0xbf),
+  // Experimental: custom pattern. Send every color of the list (pos counts from 1), then the
+  // mode and the direction.
+  patternColor: (pos, size, [r, g, b]) => frame(0x7b, pos, 0x0e, 0xfd, r, g, b, size, 0xbf),
+  patternMode:  (mode) => frame(0x7b, 0xff, 0x13, mode, 0xff, 0xff, 0xff, 0xff, 0xbf),
+  direction:    (reverse) => frame(0x7b, 0xff, 0x0d, reverse ? 1 : 0, 0xff, 0xff, 0xff, 0xff, 0xbf),
+};
+// Custom pattern modes in the controller's order; mode 4 ("AC") switches the pattern off.
+const PATTERN_MODES = ['GD', 'FD', 'FW', 'FS', 'AC', 'PU', 'FL', 'HO'];
+
+/** Frames that set a custom pattern: [kind, bytes] pairs, in the order they must be sent. */
+function customPatternFrames(colors, mode, reverse) {
+  const list = colors.slice(0, 16);
+  return [
+    ...list.map((c, i) => ['pattern' + (i + 1), CMD.patternColor(i + 1, list.length, c)]),
+    ['patternMode', CMD.patternMode(mode)],
+    ['direction', CMD.direction(reverse)],
+  ];
+}
+
+function hexToRgb(h) { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
+const rgbToHex = (rgb) => '#' + rgb.map(c => c.toString(16).padStart(2, '0')).join('');
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const scale = (rgb, k) => rgb.map(c => Math.round(c * clamp(k)));
+const mix = (a, b, t) => a.map((c, i) => Math.round(c + (b[i] - c) * t));
+const WHITE = [255, 255, 255], BLACK = [0, 0, 0];
+
+function hsv(h, s, v) {
+  h = ((h % 1) + 1) % 1 * 6;
+  const i = Math.floor(h), f = h - i, p = v * (1 - s), q = v * (1 - s * f), u = v * (1 - s * (1 - f));
+  const rgb = [[v, u, p], [q, v, p], [p, v, u], [p, q, v], [u, p, v], [v, p, q]][i];
+  return rgb.map(x => Math.round(x * 255));
+}
+
+/** Smooth random value in 0..1 that changes over t (seconds), the same for the same t and seed. */
+function noise(t, seed = 0) {
+  const r = (n) => { const x = Math.sin(n * 127.1 + seed * 311.7) * 43758.5453; return x - Math.floor(x); };
+  const i = Math.floor(t), f = t - i, s = f * f * (3 - 2 * f);
+  return r(i) + (r(i + 1) - r(i)) * s;
+}
+
+// Effects the app animates by sending colors: fn(t seconds, theme colors [[r,g,b]...], speed)
+// returns the strip's color now. They only use one color at a time, so they work on any
+// controller and keep several strips in sync.
+const APP_EFFECTS = {
+  rainbow:   { name: 'Rainbow', fn: (t, cols, sp) => hsv(t * 0.08 * sp, 1, 1) },
+  fade:      { name: 'Fade', fn: (t, cols, sp) => {
+    const x = t * 0.35 * sp, i = Math.floor(x), f = x - i;
+    return mix(cols[i % cols.length], cols[(i + 1) % cols.length], f * f * (3 - 2 * f));
+  } },
+  breathe:   { name: 'Breathe', fn: (t, cols, sp) => {
+    const x = t * 0.25 * sp, i = Math.floor(x);
+    return scale(cols[i % cols.length], 0.04 + 0.96 * Math.sin(Math.PI * (x - i)) ** 2);
+  } },
+  jump:      { name: 'Jump', fn: (t, cols, sp) => cols[Math.floor(t * 1.5 * sp) % cols.length] },
+  strobe:    { name: 'Strobe', fn: (t, cols, sp) => {
+    const x = t * 6 * sp, i = Math.floor(x);
+    return x - i < 0.35 ? cols[Math.floor(i / 2) % cols.length] : BLACK;
+  } },
+  heartbeat: { name: 'Heartbeat', fn: (t, cols, sp) => {
+    const x = (t * 1.1 * sp) % 1, beat = Math.floor(t * 1.1 * sp);
+    const k = Math.max(Math.exp(-(((x - 0.05) / 0.05) ** 2)), 0.7 * Math.exp(-(((x - 0.3) / 0.06) ** 2)));
+    return scale(cols[beat % cols.length], 0.06 + 0.94 * k);
+  } },
+  candle:    { name: 'Candle', fn: (t, cols, sp) => {
+    const k = 0.55 + 0.3 * noise(t * 3 * sp, 1) + 0.15 * noise(t * 11 * sp, 2);
+    return scale(mix(cols[0], cols[1 % cols.length], noise(t * 0.7 * sp, 3)), k);
+  } },
+  fire:      { name: 'Fire', fn: (t, cols, sp) => {
+    const n = noise(t * 4 * sp, 4) * 0.7 + noise(t * 13 * sp, 5) * 0.3;
+    const x = n * (cols.length - 1), i = Math.floor(x);
+    return scale(mix(cols[i], cols[Math.min(i + 1, cols.length - 1)], x - i), 0.45 + 0.55 * n);
+  } },
+  police:    { name: 'Police', fn: (t, cols, sp) => {
+    const x = (t * 1.6 * sp) % 1, half = x < 0.5 ? 0 : 1, y = (x % 0.5) / 0.5;
+    const on = y < 0.15 || (y > 0.25 && y < 0.4);
+    return on ? (cols.length > 1 ? cols[half] : half ? WHITE : cols[0]) : BLACK;
+  } },
+  storm:     { name: 'Storm', fn: (t, cols, sp) => {
+    const slot = Math.floor(t * 4 * sp), r = noise(slot + 0.5, 6), f = t * 4 * sp - slot;
+    const flash = r > 0.82 && (f < 0.12 || (r > 0.9 && f > 0.3 && f < 0.38));
+    return flash ? WHITE : scale(cols[0], 0.08 + 0.06 * noise(t * 0.5, 7));
+  } },
 };
 
+/** Validates data imported from a file: keeps only known keys with the right shape. */
+function sanitizeBackup(data) {
+  const out = {};
+  const isHex = (x) => typeof x === 'string' && /^#[0-9a-f]{6}$/i.test(x);
+  const name = (x) => typeof x === 'string' ? x.slice(0, 24) : '';
+  if (Array.isArray(data?.scenes)) out.scenes = data.scenes.filter(s => isHex(s?.color)).map(s => ({
+    name: name(s.name), color: s.color, bright: clamp(+s.bright || 100, 1, 100), effect: clamp(+s.effect || 0, 0, 210),
+  }));
+  if (Array.isArray(data?.themes)) out.themes = data.themes.filter(t => Array.isArray(t?.colors)).map(t => ({
+    name: name(t.name), colors: t.colors.filter(isHex).slice(0, 8),
+  })).filter(t => t.name && t.colors.length);
+  if (Array.isArray(data?.favorites)) out.favorites = data.favorites.map(Number).filter(i => i >= 1 && i <= 210);
+  if (Array.isArray(data?.musicPresets)) out.musicPresets = data.musicPresets.filter(p => p && typeof p === 'object').map(p => ({ ...p, name: name(p.name) }));
+  if (Array.isArray(data?.schedules)) out.schedules = data.schedules.filter(s => /^\d\d:\d\d$/.test(s?.at) && Array.isArray(s.days));
+  return out;
+}
+</script>
+<script>
+const SERVICE = 0xffe0, CHAR = 0xffe1;
 const $ = (id) => document.getElementById(id);
 const hex = (bytes) => [...bytes].map(b => b.toString(16).padStart(2, '0')).join('');
+const demo = new URLSearchParams(location.search).has('demo');
+
+// Saved on this device: scenes, themes, music presets, favorites, schedules and settings.
+const store = {
+  get(key, fallback) {
+    try { return JSON.parse(localStorage.getItem('wallled.' + key)) ?? fallback; } catch { return fallback; }
+  },
+  set(key, value) {
+    try { localStorage.setItem('wallled.' + key, JSON.stringify(value)); } catch {}
+  },
+};
+
+function toast(text) {
+  $('toast').textContent = text;
+  $('toast').classList.add('show');
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => $('toast').classList.remove('show'), 2600);
+}
+
+/** Asks for a name in a small dialog; resolves to the name, or null if cancelled. */
+function askName(title, value = '') {
+  return new Promise((resolve) => {
+    const dlg = $('nameDlg');
+    $('nameTitle').textContent = title;
+    $('nameInput').value = value;
+    dlg.onclose = () => resolve(dlg.returnValue === 'ok' ? $('nameInput').value.trim() || null : null);
+    dlg.showModal();
+  });
+}
+
+// Segmented buttons: calls onPick(value) and marks the picked one. Returns pick(value).
+function segmented(el, onPick) {
+  const pick = (v, silent) => {
+    for (const b of el.children) b.classList.toggle('sel', b.dataset.v === String(v));
+    if (!silent) onPick(String(v));
+  };
+  for (const b of el.children) b.addEventListener('click', () => pick(b.dataset.v));
+  return pick;
+}
+
+function sliderLabel(id, fmt) {
+  const show = () => { $(id + 'Val').textContent = fmt($(id).value); };
+  $(id).addEventListener('input', show);
+  show();
+  return show;
+}
+
+// ---------------------------------------------------------------------------
+// Navigation: tabs at the bottom on phones, a sidebar on wide screens, and a menu sheet for
+// strips, schedules, settings and about. The view is kept in the URL hash.
+
+const VIEWS = ['color', 'effects', 'music', 'screen', 'strips', 'schedules', 'settings', 'about'];
+function route() {
+  let v = location.hash.slice(1);
+  if (!VIEWS.includes(v) || !$('v-' + v)) v = 'color';
+  for (const name of VIEWS) $('v-' + name)?.classList.toggle('active', name === v);
+  document.querySelectorAll('nav a, .sheet a').forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#' + v));
+  document.body.classList.remove('menu-open');
+  scrollTo(0, 0);
+}
+addEventListener('hashchange', route);
+$('menuBtn').onclick = () => document.body.classList.add('menu-open');
+$('sheetBg').onclick = () => document.body.classList.remove('menu-open');
+$('stripChip').onclick = () => { location.hash = 'strips'; };
 
 // Inside the Android app there is no Web Bluetooth: provide the small part of it this page
 // uses, backed by the app's native bridge (window.AndroidBle). Each requestDevice() makes a new
@@ -663,7 +1158,7 @@ if (window.AndroidBle && !navigator.bluetooth) {
       if (!l) return;
       const p = l.pendingConnect;
       if (state === 'connected') { l.device.name = detail; l.pendingConnect = null; p?.resolve(l.server); }
-      else if (state === 'failed') { l.pendingConnect = null; p?.reject(new Error(detail)); $('hint').textContent = detail; }
+      else if (state === 'failed') { l.pendingConnect = null; p?.reject(new Error(detail)); setStatus(detail); }
       else if (state === 'disconnected') l.onDisconnect.forEach(fn => fn());
     },
   };
@@ -683,19 +1178,30 @@ if (window.AndroidBle && !navigator.bluetooth) {
     return l.device;
   };
   Object.defineProperty(navigator, 'bluetooth', { value: { requestDevice: async () => newDevice() } });
-  addEventListener('DOMContentLoaded', () => {
-    $('hint').textContent = 'Close the LED LAMP app first: a strip accepts only one connection at a time. Tap Add a strip again to connect more strips.';
-    $('source').querySelector('[data-v=pc]').remove();
-    $('palettes').closest('.card').querySelector('.note').textContent =
-      'Picking a color, preset or effect below stops the show. The screen stays on while the show runs.';
-  });
+}
+const android = !!window.AndroidBle;
+// Screen sync and computer sound need screen capture, which phones and the Android app lack.
+const canCapture = !!navigator.mediaDevices?.getDisplayMedia && !android;
+if (!canCapture) {
+  document.querySelectorAll('.pc-only').forEach(el => el.remove());
+  $('v-screen').remove();
+  $('source').querySelector('[data-v=pc]').remove();
+  $('musicNote').textContent = android
+    ? 'The screen stays on while the show runs. Picking a color, effect or scene stops it.'
+    : 'Picking a color, effect or scene stops the show.';
+}
+if (android) {
+  $('hint').textContent = 'Close the LED LAMP app first: a strip accepts only one connection at a time. Tap Add a strip again to connect more strips.';
 }
 
-// Every connected strip gets every command, so several strips stay in sync. A strip switched
-// off on its own row is left out until it is switched on again.
+// ---------------------------------------------------------------------------
+// Strips. Every connected strip gets every command, so several strips stay in sync. A strip
+// switched off on its own row is left out until it is switched on again.
 // Per strip, one write at a time; while a write is in flight, keep only the latest pending frame
 // per kind so dragging a slider doesn't build up a backlog.
+
 const strips = [];
+let powered = true;
 function send(kind, bytes) {
   for (const s of strips) if (!s.off || kind === 'power') sendTo(s, kind, bytes);
 }
@@ -724,20 +1230,21 @@ function setStripPower(s, on) {
 
 function renderStrips() {
   const ready = strips.filter(s => s.ch).length;
-  $('status').textContent = demo ? 'Demo mode: no strip'
-    : ready ? `${ready} strip${ready > 1 ? 's' : ''} connected`
+  $('status').textContent = demo ? 'Demo' : ready ? `${ready} strip${ready > 1 ? 's' : ''}`
     : strips.length ? 'Connecting…' : 'Not connected';
-  $('status').className = ready ? 'ok' : '';
-  $('controls').classList.toggle('disabled', !ready);
-  $('connect').textContent = demo ? 'Leave demo' : strips.length ? 'Add a strip' : 'Connect';
+  $('stripChip').classList.toggle('ok', ready > 0);
+  document.body.classList.toggle('offline', !ready);
+  $('powerBtn').classList.toggle('lit', ready > 0 && powered);
+  $('connect').querySelector('span').textContent = demo ? 'Leave demo' : strips.length ? 'Add a strip' : 'Connect';
   $('strips').replaceChildren(...strips.map((s) => {
     const row = document.createElement('div');
-    row.className = 'strip' + (s.off || !s.ch ? ' dim' : '');
-    row.innerHTML = '<div class="name"></div><button class="on">On</button><button class="off">Off</button><button title="Disconnect">✕</button>';
-    row.querySelector('.name').textContent = s.name;
+    row.className = 'item' + (s.off || !s.ch ? ' dim' : '');
+    row.innerHTML = '<span class="badge"><svg class="i"><use href="#i-bt"/></svg></span><div class="name"></div><div class="acts"><button class="on">On</button><button class="off">Off</button><button title="Disconnect">✕</button></div>';
+    const name = row.querySelector('.name');
+    name.textContent = s.name;
     const small = document.createElement('small');
     small.textContent = s.state + (s.ch && s.off ? ', switched off' : '');
-    row.querySelector('.name').append(small);
+    name.append(small);
     const [on, off, remove] = row.querySelectorAll('button');
     on.onclick = () => setStripPower(s, true);
     off.onclick = () => setStripPower(s, false);
@@ -746,7 +1253,7 @@ function renderStrips() {
     return row;
   }));
 }
-function setStatus(text) { $('hint').textContent = text; }
+function setStatus(text) { $('hint').textContent = text; toast(text); }
 
 async function connectGatt(s) {
   s.state = 'Connecting…'; renderStrips();
@@ -778,24 +1285,19 @@ function removeStrip(s) {
   renderStrips();
 }
 
-// Demo mode (?demo): every control works and the music show runs, but nothing is sent anywhere.
-const demo = new URLSearchParams(location.search).has('demo');
+// Demo mode (?demo): every control works and the shows run, but nothing is sent anywhere.
 const fakeStrip = (name) => ({ name, state: 'Demo', ch: { writeValueWithoutResponse: async () => {} }, pending: new Map(), off: false });
 if (demo) {
   strips.push(fakeStrip('Demo strip 1'), fakeStrip('Demo strip 2'));
-  addEventListener('DOMContentLoaded', () => {
-    renderStrips();
-    $('hint').textContent = 'Nothing is sent to a strip in demo mode. The colour square in the Music card shows what the strips would do.';
-  });
+  $('hint').textContent = 'Nothing is sent to a strip in demo mode. The color previews show what the strips would do.';
+  $('demoLink').href = location.pathname;
+  $('demoLink').firstElementChild.textContent = 'Leave the demo';
 }
 
-$('connect').onclick = async () => {
-  if (demo) {
-    location.search = '';
-    return;
-  }
+async function connect() {
+  if (demo) { location.search = ''; return; }
   if (!navigator.bluetooth) {
-    setStatus('Web Bluetooth not available. Open this page in Chrome or Edge.');
+    setStatus('Web Bluetooth is not available here. Open this page in Chrome or Edge.');
     return;
   }
   let device;
@@ -826,28 +1328,48 @@ $('connect').onclick = async () => {
   } else if (strips.some(o => o !== s && o.ch)) {
     // A strip added next to others joins in their state: on, same color and brightness.
     sendTo(s, 'power', CMD.on());
-    if (!music) sendTo(s, 'color', CMD.color(...hexToRgb($('color').value)));
+    if (!music && !appFx) sendTo(s, 'color', CMD.color(...hexToRgb($('color').value)));
     sendTo(s, 'bright', CMD.bright(+$('bright').value));
   }
-};
+}
+$('connect').onclick = connect;
+$('bannerConnect').onclick = () => { if (!strips.length) connect(); else location.hash = 'strips'; };
 
 // Power: all strips
 function powerAll(on) {
+  powered = on;
   if (on) strips.forEach(s => { s.off = false; });
   send('power', on ? CMD.on() : CMD.off());
   renderStrips();
 }
 $('pon').onclick = () => powerAll(true);
-$('poff').onclick = () => powerAll(false);
+$('poff').onclick = () => { stopShows(); powerAll(false); };
+$('powerBtn').onclick = () => { if (powered) stopShows(); powerAll(!powered); };
 
-// Color
-function hexToRgb(h) { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
-function setColor(hex) {
+// What is running (music show, effect, screen sync, wake-up): shown in the top bar on every
+// tab, tap to stop. Only one runs at a time.
+let activity = null;
+function setActivity(name, stop) {
+  activity = name ? { name, stop } : null;
+  $('activity').classList.toggle('show', !!name);
+  $('activityText').textContent = name || '';
+}
+$('activity').onclick = () => { activity?.stop(); };
+
+// ---------------------------------------------------------------------------
+// Color, brightness, presets
+
+function showColor(hexColor) {
+  $('color').value = hexColor;
+  $('hex').textContent = hexColor.toUpperCase();
+  $('orb').style.background = hexColor;
+  $('orb').style.setProperty('--glow', hexColor);
+}
+function setColor(hexColor) {
   stopShows();
   currentEffect = 0;
-  $('color').value = hex;
-  $('hex').textContent = hex.toUpperCase();
-  send('color', CMD.color(...hexToRgb(hex)));
+  showColor(hexColor);
+  send('color', CMD.color(...hexToRgb(hexColor)));
 }
 $('color').oninput = (e) => setColor(e.target.value);
 const SWATCHES = ['#ff0000', '#ff4000', '#ffb000', '#00ff00', '#00ffd0', '#0000ff', '#8000ff', '#ff00a0',
@@ -859,7 +1381,6 @@ for (const c of SWATCHES) {
   $('swatches').append(b);
 }
 
-// Brightness
 function setBright(p) {
   $('bright').value = p;
   $('brightVal').textContent = p + '%';
@@ -867,20 +1388,32 @@ function setBright(p) {
 }
 $('bright').oninput = (e) => { stopWake(); setBright(+e.target.value); };
 
-// Presets: color + brightness
 const PRESETS = [
   ['Bright white', '#ffffff', 100], ['Warm white', '#ffb060', 80], ['Reading', '#ffd9a0', 100],
   ['Movie', '#3020ff', 15], ['Night', '#ff3000', 5], ['Focus', '#a0d0ff', 90],
   ['Sunset', '#ff5010', 60], ['Party pink', '#ff00a0', 100], ['Ocean', '#00a0ff', 70],
 ];
-for (const [name, hex, br] of PRESETS) {
+function pill(label, color, onClick, onRemove, removeTitle = 'Delete') {
+  const p = document.createElement('span');
+  p.className = 'pill';
   const b = document.createElement('button');
-  b.textContent = name;
-  b.onclick = () => applyScene({ name, color: hex, bright: br, effect: 0 });
-  $('presets').append(b);
+  if (color) { const sw = document.createElement('span'); sw.className = 'sw'; sw.style.background = color; b.append(sw); }
+  b.append(label);
+  b.onclick = onClick;
+  p.append(b);
+  if (onRemove) {
+    const x = document.createElement('button');
+    x.textContent = '✕'; x.title = removeTitle;
+    x.onclick = onRemove;
+    p.append(x);
+  }
+  return p;
 }
+$('presets').append(...PRESETS.map(([name, color, bright]) => pill(name, color, () => applyScene({ name, color, bright, effect: 0 }))));
 
-// Effects
+// ---------------------------------------------------------------------------
+// Controller effects, favorites and the custom pattern
+
 let currentEffect = 0; // 0 while showing a plain color
 function setEffect(i) {
   stopShows();
@@ -889,67 +1422,289 @@ function setEffect(i) {
   $('effNum').value = i;
   send('effect', CMD.effect(i));
 }
-const EFFECTS = [['Effect 1', 1], ['Effect 2', 2], ['Effect 3', 3], ['Effect 10', 10],
-                 ['Effect 25', 25], ['Effect 50', 50]];
-for (const [name, i] of EFFECTS) {
-  const b = document.createElement('button');
-  b.textContent = name;
-  b.onclick = () => setEffect(i);
-  $('effects').append(b);
-}
 $('effPrev').onclick = () => setEffect(+$('effNum').value - 1);
 $('effNext').onclick = () => setEffect(+$('effNum').value + 1);
 $('effNum').onchange = () => setEffect(+$('effNum').value);
 $('effStop').onclick = () => setColor($('color').value);
 
-// ---------------------------------------------------------------------------
-// Music show: analyse microphone or computer sound and stream colors to the strip.
-// The tick is driven by an audio processing callback rather than a timer, so it keeps
-// running at full rate when this tab is in the background.
+let favorites = store.get('favorites', []);
+function renderFavorites() {
+  $('effFavs').replaceChildren(...favorites.map(i => pill('Effect ' + i, null, () => setEffect(i), () => {
+    favorites = favorites.filter(f => f !== i);
+    store.set('favorites', favorites);
+    renderFavorites();
+  }, 'Remove from favorites')));
+}
+$('effFav').onclick = () => {
+  const i = +$('effNum').value;
+  if (!favorites.includes(i)) favorites = [...favorites, i].sort((a, b) => a - b);
+  store.set('favorites', favorites);
+  renderFavorites();
+  toast(`Effect ${i} added to favorites`);
+};
 
-const PALETTES = {
+/** An editable list of colors: swatches with ✕, and + to add one. */
+function colorList(el, colors, max, onChange) {
+  const render = () => {
+    el.replaceChildren(...colors.map((c, i) => {
+      const box = document.createElement('span');
+      box.className = 'c';
+      box.style.background = c;
+      const input = document.createElement('input');
+      input.type = 'color'; input.value = c;
+      input.oninput = () => { colors[i] = input.value; box.style.background = input.value; onChange?.(colors); };
+      const x = document.createElement('button');
+      x.type = 'button'; x.textContent = '✕'; x.title = 'Remove';
+      x.onclick = () => { if (colors.length > 1) { colors.splice(i, 1); render(); onChange?.(colors); } };
+      box.append(input, x);
+      return box;
+    }));
+    if (colors.length < max) {
+      const add = document.createElement('button');
+      add.type = 'button'; add.className = 'add'; add.textContent = '+'; add.title = 'Add a color';
+      add.onclick = () => { colors.push(rgbToHex(hsv(Math.random(), 1, 1))); render(); onChange?.(colors); };
+      el.append(add);
+    }
+  };
+  render();
+  return { get: () => colors, set: (c) => { colors = c; render(); } };
+}
+
+const pattern = store.get('pattern', { colors: ['#ff0000', '#00ff00', '#0000ff'], mode: 0, reverse: 0 });
+const cpList = colorList($('cpColors'), pattern.colors, 16, () => store.set('pattern', pattern));
+$('cpMode').replaceChildren(...PATTERN_MODES.map((m, i) => new Option(`Mode ${i + 1} (${m})${m === 'AC' ? ': off' : ''}`, i)));
+$('cpMode').value = pattern.mode;
+$('cpMode').onchange = () => { pattern.mode = +$('cpMode').value; store.set('pattern', pattern); };
+segmented($('cpDir'), (v) => { pattern.reverse = +v; store.set('pattern', pattern); })(pattern.reverse, true);
+$('cpSend').onclick = () => {
+  stopShows();
+  powerAll(true);
+  for (const [kind, bytes] of customPatternFrames(cpList.get().map(hexToRgb), pattern.mode, pattern.reverse)) send(kind, bytes);
+  toast('Custom pattern sent');
+};
+
+// ---------------------------------------------------------------------------
+// Color themes: built-in and your own. Used by the music show and the animated effects.
+
+const BUILTIN_THEMES = {
   Neon:    ['#ff00a0', '#00e5ff', '#8000ff', '#ff2bd6', '#00ff9c'],
   Fire:    ['#ff2000', '#ff6a00', '#ffb000', '#ff0030'],
   Ocean:   ['#0030ff', '#00b0ff', '#00ffd0', '#5000ff'],
   Jungle:  ['#00ff40', '#a0ff00', '#00ffa0', '#ffd000'],
   Police:  ['#ff0000', '#0020ff'],
   Rainbow: ['#ff0000', '#ff8000', '#ffff00', '#00ff00', '#00a0ff', '#4000ff', '#c000ff'],
-  Mine:    null, // the color picker's color
+  Candle:  ['#ff7a10', '#ffb040', '#ff4a00'],
 };
-const opts = { source: 'mic', mode: 'show', palette: 'Neon' };
-const paletteRgb = () => (PALETTES[opts.palette] || [$('color').value]).map(hexToRgb);
+let userThemes = store.get('themes', []);
+const themeNames = () => [...Object.keys(BUILTIN_THEMES), ...userThemes.map(t => t.name), 'Mine'];
+// "Mine" is the color picker's color.
+const themeColors = (name) => (BUILTIN_THEMES[name] || userThemes.find(t => t.name === name)?.colors || [$('color').value]).map(hexToRgb);
 
-function segmented(id, key) {
-  const btns = [...$(id).children];
-  const pick = (v) => { opts[key] = v; btns.forEach(b => b.classList.toggle('sel', b.dataset.v === v)); };
-  btns.forEach(b => b.onclick = () => pick(b.dataset.v));
-  return pick;
+function editTheme(theme) {
+  const dlg = $('themeDlg');
+  const colors = theme ? [...theme.colors] : ['#ff0080', '#00c0ff', '#ffd000'];
+  $('themeTitle').textContent = theme ? 'Edit color theme' : 'New color theme';
+  $('themeName').value = theme?.name || '';
+  $('themeDelete').style.display = theme ? '' : 'none';
+  colorList($('themeColors'), colors, 8);
+  dlg.onclose = () => {
+    if (dlg.returnValue === 'delete') {
+      userThemes = userThemes.filter(t => t !== theme);
+    } else if (dlg.returnValue === 'ok') {
+      let name = $('themeName').value.trim().slice(0, 20);
+      if (BUILTIN_THEMES[name] || name === 'Mine') name += ' 2';
+      const next = { name, colors };
+      userThemes = theme ? userThemes.map(t => t === theme ? next : t) : [...userThemes.filter(t => t.name !== name), next];
+      if (opts.palette === theme?.name) opts.palette = name;
+    } else return;
+    store.set('themes', userThemes);
+    if (!themeNames().includes(opts.palette)) opts.palette = 'Neon';
+    renderThemes();
+  };
+  dlg.showModal();
 }
-const pickSource = segmented('source', 'source');
-const pickMode = segmented('modes', 'mode');
+$('themeNew').onclick = $('themeNew2').onclick = () => editTheme(null);
 
-const palButtons = Object.keys(PALETTES).map((name) => {
+function renderThemes() {
+  $('palettes').replaceChildren(...themeNames().map((name) => {
+    const b = document.createElement('button');
+    b.className = 'pal' + (name === opts.palette ? ' sel' : '');
+    const cols = name === 'Mine' ? null : themeColors(name).map(rgbToHex);
+    const user = userThemes.find(t => t.name === name);
+    b.innerHTML = `<div class="bar"></div><span></span>${user ? '<span class="edit">✎</span>' : ''}`;
+    b.querySelector('.bar').style.background = cols ? `linear-gradient(90deg, ${cols.join(', ')})` : $('color').value;
+    b.querySelector('span').textContent = name;
+    b.onclick = (e) => {
+      if (user && e.target.classList.contains('edit')) { editTheme(user); return; }
+      pickPalette(name);
+    };
+    return b;
+  }));
+  $('themeList').replaceChildren(...userThemes.map((t) => {
+    const row = document.createElement('div');
+    row.className = 'item';
+    row.innerHTML = '<span class="badge" style="width:56px;height:20px;border-radius:8px"></span><div class="name"></div><div class="acts"><button>Edit</button></div>';
+    row.querySelector('.badge').style.background = `linear-gradient(90deg, ${t.colors.join(', ')})`;
+    row.querySelector('.name').textContent = t.name;
+    row.querySelector('button').onclick = () => editTheme(t);
+    return row;
+  }));
+  const keep = $('fxTheme').value || store.get('fxTheme', 'Rainbow');
+  $('fxTheme').replaceChildren(...themeNames().map(n => new Option(n === 'Mine' ? 'Picker color' : n, n)));
+  $('fxTheme').value = themeNames().includes(keep) ? keep : 'Rainbow';
+}
+
+// ---------------------------------------------------------------------------
+// Animated effects. A silent audio graph acts as the clock, because timers slow down to once
+// a second in background tabs while audio callbacks don't.
+
+function audioTicker(onTick) {
+  try {
+    const ctx = new AudioContext();
+    const node = ctx.createScriptProcessor(2048, 1, 1);
+    const mute = ctx.createGain();
+    mute.gain.value = 0;
+    node.connect(mute).connect(ctx.destination);
+    node.onaudioprocess = () => onTick(ctx.currentTime);
+    ctx.resume();
+    return () => { node.onaudioprocess = null; ctx.close(); };
+  } catch {
+    const start = performance.now();
+    const id = setInterval(() => onTick((performance.now() - start) / 1000), 45);
+    return () => clearInterval(id);
+  }
+}
+
+let appFx = null;
+for (const [key, fx] of Object.entries(APP_EFFECTS)) {
   const b = document.createElement('button');
-  b.className = 'pal' + (name === opts.palette ? ' sel' : '');
-  b.dataset.v = name;
-  const cols = PALETTES[name];
-  const grad = cols ? `linear-gradient(90deg, ${cols.join(', ')})` : 'var(--pick, #fff)';
-  b.innerHTML = `<div class="bar" style="background:${grad}"></div>${name}`;
-  b.onclick = () => pickPalette(name);
-  $('palettes').append(b);
-  return b;
-});
-function pickPalette(name) {
-  opts.palette = name;
-  palButtons.forEach(b => b.classList.toggle('sel', b.dataset.v === name));
+  b.dataset.fx = key;
+  b.innerHTML = '<div class="strip-prev"></div><span></span>';
+  b.querySelector('span').textContent = fx.name;
+  b.onclick = () => appFx?.key === key ? stopShows() : startAppFx(key);
+  $('appFx').append(b);
 }
-const syncPick = () => $('palettes').style.setProperty('--pick', $('color').value);
-$('color').addEventListener('input', syncPick); syncPick();
+const fxSpeed = () => $('fxSpeed').value / 100;
+sliderLabel('fxSpeed', v => (v / 100).toFixed(1) + '×');
+$('fxSpeed').addEventListener('change', () => store.set('fxSpeed', +$('fxSpeed').value));
+$('fxSpeed').value = store.get('fxSpeed', 100); $('fxSpeed').dispatchEvent(new Event('input'));
+$('fxTheme').onchange = () => store.set('fxTheme', $('fxTheme').value);
 
-for (const [id, unit] of [['sens', '%'], ['flash', '%'], ['glow', '%'], ['lead', ' ms'], ['smooth', '%']]) {
-  const show = () => { $(id + 'Val').textContent = $(id).value + unit; };
-  $(id).addEventListener('input', show); show();
+// Small previews on the effect buttons, animated while the Effects tab is shown.
+function drawFxPreviews(t) {
+  if ($('v-effects').classList.contains('active')) {
+    const cols = themeColors($('fxTheme').value);
+    for (const b of $('appFx').children) {
+      const fn = APP_EFFECTS[b.dataset.fx].fn, now = t / 1000;
+      const stops = [0, 0.6, 1.2].map(dt => `rgb(${fn(now - dt, cols, fxSpeed())})`);
+      b.querySelector('.strip-prev').style.background = `linear-gradient(90deg, ${stops.join(', ')})`;
+      b.classList.toggle('sel', appFx?.key === b.dataset.fx);
+    }
+  }
+  requestAnimationFrame(drawFxPreviews);
 }
+requestAnimationFrame(drawFxPreviews);
+
+function startAppFx(key) {
+  stopShows();
+  powerAll(true);
+  const me = appFx = { key, sent: null, sentAt: -1 };
+  me.stopTicker = audioTicker((now) => {
+    if (appFx !== me) return;
+    const rgb = APP_EFFECTS[key].fn(now, themeColors($('fxTheme').value), fxSpeed());
+    // At most about 14 updates a second, and only when the color changes.
+    if (now - me.sentAt >= 0.07 && rgb.join() !== me.sent) {
+      send('color', CMD.color(...rgb));
+      me.sent = rgb.join(); me.sentAt = now;
+    }
+  });
+  $('fxNow').textContent = 'Running: ' + APP_EFFECTS[key].name;
+  setActivity(APP_EFFECTS[key].name, () => { stopShows(); setColor($('color').value); });
+}
+function stopAppFx() {
+  if (!appFx) return;
+  appFx.stopTicker();
+  appFx = null;
+  $('fxNow').textContent = '';
+  setActivity(null);
+}
+
+// ---------------------------------------------------------------------------
+// Music show: analyse microphone or computer sound and stream colors to the strip.
+// The tick is driven by an audio processing callback rather than a timer, so it keeps
+// running at full rate when this tab is in the background.
+
+const MUSIC_DEFAULTS = { source: 'mic', mode: 'show', palette: 'Neon', sens: 100, strength: 100, flash: 35, glow: 0,
+                         lead: 90, every: 1, lock: true, accent: true, autoDrop: true, micEq: 1 };
+const opts = { ...MUSIC_DEFAULTS, ...store.get('music', {}) };
+const saveOpts = () => store.set('music', opts);
+const MODE_NOTES = {
+  show: 'Flashes on every beat through the colors, white on beat 1, breathes in breakdowns and strobes on the drop.',
+  wave: 'Glides from one color to the next across each beat, with a flash on the beat.',
+  bass: 'The brightness follows the bass; the color changes every bar.',
+  strobe: 'Hard flashes of color on the beat.',
+  pulse: 'Slowly cycles through the colors and swells with the bass.',
+  spectrum: 'Bass is red, mids are green and highs are blue.',
+};
+const MODES = Object.keys(MODE_NOTES);
+
+const pickSource = segmented($('source'), (v) => {
+  if (music || stripMic) stopShows();
+  opts.source = v; saveOpts();
+  document.body.classList.toggle('src-strip', v === 'strip');
+  $('micBtn').querySelector('span').textContent = v === 'strip' ? 'Start the strip microphone' : 'Start the show';
+});
+const pickMode = segmented($('modes'), (v) => { opts.mode = v; saveOpts(); $('modeNote').textContent = MODE_NOTES[v]; });
+const pickEvery = segmented($('every'), (v) => { opts.every = +v; saveOpts(); });
+function pickPalette(name) {
+  opts.palette = name; saveOpts();
+  for (const b of $('palettes').children) b.classList.toggle('sel', b.querySelector('span').textContent === name);
+}
+
+const TUNING = [['sens', '%'], ['strength', '%'], ['flash', '%'], ['glow', '%'], ['lead', ' ms']];
+for (const [id, unit] of TUNING) {
+  sliderLabel(id, v => v + unit);
+  $(id).addEventListener('input', () => { opts[id] = +$(id).value; saveOpts(); });
+}
+for (const id of ['lock', 'accent', 'autoDrop']) $(id).onchange = () => { opts[id] = $(id).checked; saveOpts(); };
+function showOpts() {
+  if (!canCapture && opts.source === 'pc') opts.source = 'mic';
+  pickSource(opts.source); pickMode(opts.mode); pickEvery(opts.every, true);
+  for (const [id] of TUNING) { $(id).value = opts[id]; $(id).dispatchEvent(new Event('input')); }
+  for (const id of ['lock', 'accent', 'autoDrop']) $(id).checked = opts[id];
+  if (!themeNames().includes(opts.palette)) opts.palette = 'Neon';
+  pickPalette(opts.palette);
+}
+
+$('micEq').replaceChildren(...Array.from({ length: 10 }, (_, i) => new Option('Strip effect ' + (i + 1), i + 1)));
+$('micEq').onchange = () => {
+  opts.micEq = +$('micEq').value; saveOpts();
+  if (stripMic) send('mic', CMD.mic(opts.micEq));
+};
+
+// Music presets: the mode, colors and tuning, saved under a name.
+let musicPresets = store.get('musicPresets', []);
+const PRESET_KEYS = ['mode', 'palette', 'sens', 'strength', 'flash', 'glow', 'lead', 'every', 'lock', 'accent', 'autoDrop'];
+function renderMusicPresets() {
+  $('musicPresets').replaceChildren(...musicPresets.map(p => pill(p.name, null, () => {
+    for (const k of PRESET_KEYS) if (k in p) opts[k] = p[k];
+    saveOpts(); showOpts();
+    toast('Preset: ' + p.name);
+  }, () => {
+    musicPresets = musicPresets.filter(o => o !== p);
+    store.set('musicPresets', musicPresets);
+    renderMusicPresets();
+  })));
+}
+$('presetSave').onclick = async () => {
+  const name = await askName('Save music preset', `${opts.palette} ${opts.mode}`);
+  if (!name) return;
+  const p = { name };
+  for (const k of PRESET_KEYS) p[k] = opts[k];
+  musicPresets = [...musicPresets.filter(o => o.name !== name), p];
+  store.set('musicPresets', musicPresets);
+  renderMusicPresets();
+};
 
 // Manual DJ controls, read by the show on every tick.
 const dj = { strobe: false, black: false, dropAt: -1 };
@@ -963,15 +1718,18 @@ function holdButton(id, key) {
 const setStrobe = holdButton('djStrobe', 'strobe');
 const setBlack = holdButton('djBlack', 'black');
 $('djDrop').onclick = () => { dj.dropAt = 0; };
+$('tapBtn').onclick = () => { if (music && music.clock.tap(music.ctx.currentTime)) $('lock').checked = opts.lock = true; };
+$('halfBtn').onclick = () => music?.clock.scaleTempo(2);
+$('dblBtn').onclick = () => music?.clock.scaleTempo(0.5);
 
-const MODES = ['show', 'strobe', 'pulse', 'spectrum'];
 addEventListener('keydown', (e) => {
-  if (!music || e.target.matches('input[type=number], select')) return;
+  if (!music || e.target.matches('input, select, textarea')) return;
   if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) setStrobe(true); }
   else if (e.code === 'KeyB') setBlack(true);
   else if (e.code === 'KeyD' && !e.repeat) dj.dropAt = 0;
+  else if (e.code === 'KeyT' && !e.repeat) $('tapBtn').click();
   else if (e.code === 'KeyM') pickMode(MODES[(MODES.indexOf(opts.mode) + 1) % MODES.length]);
-  else if (/^Digit[1-7]$/.test(e.code)) pickPalette(Object.keys(PALETTES)[+e.code.slice(5) - 1]);
+  else if (/^Digit[1-9]$/.test(e.code)) { const n = themeNames()[+e.code.slice(5) - 1]; if (n) pickPalette(n); }
 });
 addEventListener('keyup', (e) => {
   if (e.code === 'Space') setStrobe(false);
@@ -979,10 +1737,6 @@ addEventListener('keyup', (e) => {
 });
 
 let music = null;
-const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
-const scale = (rgb, k) => rgb.map(c => Math.round(c * clamp(k)));
-const mix = (a, b, t) => a.map((c, i) => Math.round(c + (b[i] - c) * t));
-const WHITE = [255, 255, 255], BLACK = [0, 0, 0];
 
 async function getAudio() {
   const audio = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
@@ -997,11 +1751,12 @@ async function getAudio() {
 }
 
 async function startMusic() {
-  stopScreen(); stopWake();
+  if (opts.source === 'strip') { startStripMic(); return; }
+  stopShows();
   let stream;
   try { stream = await getAudio(); }
   catch (e) {
-    $('scene').textContent = e.name === 'NotAllowedError'
+    $('sceneText').textContent = e.name === 'NotAllowedError'
       ? 'Access was blocked. Allow it from the icon in the address bar.' : e.message;
     return;
   }
@@ -1010,9 +1765,11 @@ async function startMusic() {
   const analyser = ctx.createAnalyser();
   analyser.fftSize = 1024;
   analyser.smoothingTimeConstant = 0.35;
-  // ~43 ms per tick at 48 kHz. Colors are only sent when they change, and fades are sent on
-  // every other tick at most, so the controller sees roughly 10-20 writes per second.
-  const tick = ctx.createScriptProcessor(2048, 1, 1);
+  // ~21 ms per tick at 48 kHz, so a flash lands within ~11 ms of its beat. Colors are only
+  // sent when they change, and fades at most every 85 ms, so the controller sees roughly
+  // 10-20 writes per second.
+  const tick = ctx.createScriptProcessor(1024, 1, 1);
+  const dt = 1024 / ctx.sampleRate;
   const mute = ctx.createGain();
   mute.gain.value = 0;
   src.connect(analyser);
@@ -1027,16 +1784,18 @@ async function startMusic() {
     for (let i = Math.max(1, Math.floor(lo / hz)); i <= Math.min(bins.length - 1, Math.ceil(hi / hz)); i++) { sum += bins[i]; n++; }
     return n ? sum / n / 255 : 0;
   };
+  // Per-tick factors below were tuned for 43 ms ticks; k() rescales them to this tick length.
+  const k = (f) => f ** (dt / 0.0427);
   // Auto-level: each band is divided by a slowly decaying peak so quiet and loud rooms both work.
   const peak = { bass: 0.2, mid: 0.2, high: 0.2 };
-  const norm = (k, x) => { peak[k] = Math.max(x, peak[k] * 0.995, 0.05); return clamp(x / peak[k]); };
+  const norm = (key, x) => { peak[key] = Math.max(x, peak[key] * k(0.995), 0.05); return clamp(x / peak[key]); };
 
   // An onset is a band jumping well above its own recent average.
   const onset = (minRatio, minLevel, minGap) => {
     const o = { avg: 0, last: -1 };
     o.test = (x, now, sens) => {
       const hit = x > o.avg * (minRatio / Math.sqrt(sens)) && x > minLevel / sens && now - o.last > minGap;
-      o.avg = o.avg * 0.85 + x * 0.15;
+      o.avg = o.avg * k(0.85) + x * (1 - k(0.85));
       if (hit) o.last = now;
       return hit;
     };
@@ -1049,8 +1808,8 @@ async function startMusic() {
   const clock = new BeatClock();
 
   const s = {
-    tickN: 0, sent: '', sentTick: 0,
-    env: 0, colorIdx: 0, beatCount: 0, accentTicks: 0, sparkle: 0, hue: 0,
+    sent: '', sentAt: -1, lastEstimate: -1,
+    env: 0, colorIdx: 0, beatCount: 0, accentUntil: -1, sparkle: 0, hue: 0, bassLvl: 0,
     shortE: 0, longE: 0.05, quietSince: -1, breakdown: false, dropUntil: -1,
   };
 
@@ -1058,8 +1817,7 @@ async function startMusic() {
     analyser.getByteFrequencyData(bins);
     detector.feed(e.inputBuffer.getChannelData(0));
     const now = ctx.currentTime;
-    const sens = $('sens').value / 100;
-    const t = s.tickN++;
+    const sens = opts.sens / 100;
 
     const kickRaw = band(40, 120), hatRaw = band(5000, 11000), vol = band(30, 8000);
     const bass = clamp(norm('bass', band(30, 200)) * sens);
@@ -1069,8 +1827,8 @@ async function startMusic() {
     const isHat = hat.test(hatRaw, now, sens);
 
     // Energy: short (~0.2 s) vs long (~9 s) average tells breakdowns and drops apart.
-    s.shortE = s.shortE * 0.8 + vol * 0.2;
-    s.longE = s.longE * 0.995 + vol * 0.005;
+    s.shortE = s.shortE * k(0.8) + vol * (1 - k(0.8));
+    s.longE = s.longE * k(0.995) + vol * (1 - k(0.995));
     const energy = clamp(s.shortE / (s.longE * 1.4 + 0.01));
     if (s.shortE < s.longE * 0.55) {
       if (s.quietSince < 0) s.quietSince = now;
@@ -1078,86 +1836,101 @@ async function startMusic() {
     } else s.quietSince = -1;
     if (s.breakdown && isKick && s.shortE > s.longE * 0.85) {
       s.breakdown = false;
-      if ($('autoDrop').checked) dj.dropAt = 0;
+      if (opts.autoDrop) dj.dropAt = 0;
     }
     if (dj.dropAt === 0) { s.dropUntil = now + 1.6; dj.dropAt = -1; }
     const dropping = now < s.dropUntil;
 
     // Tempo: a fresh estimate about twice a second, folded into 80-160 BPM.
-    if (t % 12 === 0) clock.update(detector.estimate(80, 160), now);
-    const locked = $('lock').checked && clock.locked;
+    if (now - s.lastEstimate >= 0.5) { clock.update(detector.estimate(80, 160), now); s.lastEstimate = now; }
+    const locked = opts.lock && clock.locked;
 
     // Beat: locked, flash on the predicted beat, early by the delay fix so light and sound
-    // land together. Otherwise flash on kicks.
-    const beat = locked ? clock.tick(now, $('lead').value / 1000) : isKick;
+    // land together (half a tick more, so the tick's rounding is centered). Otherwise flash on kicks.
+    const beat = locked ? clock.tick(now, opts.lead / 1000 + dt / 2) : isKick;
     const period = clock.locked ? clock.period : 0.5;
 
-    const pal = paletteRgb();
-    const decay = 0.45 + ($('flash').value / 100) * 0.5; // per tick
-    const glow = $('glow').value / 100;
+    const pal = themeColors(opts.palette);
+    const strength = opts.strength / 100;
+    const decay = k(0.45 + (opts.flash / 100) * 0.5);
+    const glow = opts.glow / 100;
     if (beat) {
       s.beatCount++;
-      s.colorIdx = (s.colorIdx + 1) % pal.length;
+      if ((s.beatCount - 1) % opts.every === 0) s.colorIdx = (s.colorIdx + 1) % pal.length;
       s.env = 1;
-      s.accentTicks = ($('accent').checked && s.beatCount % 4 === 1) ? 1 : 0;
+      if (opts.accent && s.beatCount % 4 === 1) s.accentUntil = now + 0.045;
     } else s.env *= decay;
     const base = pal[s.colorIdx % pal.length];
+    const next = pal[(s.colorIdx + 1) % pal.length];
+    const flash = s.env * strength;
+    const blink = (len) => Math.floor(now / len) % 2;
 
     let rgb, scene;
     if (dj.black) { rgb = BLACK; scene = 'Blackout'; }
-    else if (dj.strobe) { rgb = (t >> 1) % 2 ? BLACK : WHITE; scene = 'Strobe'; }
+    else if (dj.strobe) { rgb = blink(0.085) ? BLACK : WHITE; scene = 'Strobe'; }
     else if (dropping) {
       // Drop: white strobe that speeds up, then lands on a full color hit.
       const left = s.dropUntil - now;
-      rgb = left > 0.3 ? ((t >> (left > 0.9 ? 2 : 1)) % 2 ? BLACK : WHITE) : base;
+      rgb = left > 0.3 ? (blink(left > 0.9 ? 0.17 : 0.085) ? BLACK : WHITE) : base;
       if (left <= 0.3) s.env = 1;
       scene = 'DROP!';
     } else if (opts.mode === 'show') {
       if (s.breakdown) {
         // Quiet part: slow breathing in the palette, one breath per bar.
         const ph = 0.5 + 0.5 * Math.sin(2 * Math.PI * now / (period * 4));
-        rgb = scale(mix(base, pal[(s.colorIdx + 1) % pal.length], ph), 0.08 + 0.4 * ph);
+        rgb = scale(mix(base, next, ph), 0.08 + 0.4 * ph);
         scene = 'Breakdown: waiting for the drop';
-      } else if (s.accentTicks > 0) {
-        s.accentTicks--; rgb = WHITE; scene = 'Beat 1';
+      } else if (now < s.accentUntil) {
+        rgb = scale(WHITE, strength); scene = 'Beat 1';
       } else {
         if (isHat && s.env < 0.3) s.sparkle = 1;
-        const lvl = Math.max(s.env, glow, s.sparkle * 0.45 * energy);
-        const col = s.sparkle && s.env < 0.3 ? pal[(s.colorIdx + 1) % pal.length] : base;
-        rgb = scale(col, lvl);
+        const lvl = Math.max(flash, glow, s.sparkle * 0.45 * energy);
+        rgb = scale(s.sparkle && s.env < 0.3 ? next : base, lvl);
         s.sparkle = 0;
         scene = locked ? 'Locked to tempo' : 'Following the kick';
       }
+    } else if (opts.mode === 'wave') {
+      // Position within the beat: 0 on the beat, 1 just before the next one.
+      const f = clock.locked ? clamp(1 - (clock.next - now) / period) : clamp((now - (s.lastBeatAt ?? now)) / period);
+      if (beat) s.lastBeatAt = now;
+      rgb = scale(mix(base, next, f * f * (3 - 2 * f)), Math.max(glow, 0.35 + 0.65 * flash));
+      scene = locked ? 'Wave, locked to tempo' : 'Wave';
+    } else if (opts.mode === 'bass') {
+      s.bassLvl = Math.max(bass, s.bassLvl * k(0.7));
+      const bar = Math.floor(s.beatCount / 4);
+      rgb = scale(pal[bar % pal.length], Math.max(glow, 0.04 + 0.96 * s.bassLvl ** 1.4 * strength));
+      scene = 'Bass';
     } else if (opts.mode === 'strobe') {
-      rgb = s.env > 0.5 ? base : scale(base, glow);
-      scene = 'Strobe on kick';
+      rgb = s.env > 0.5 ? scale(base, strength) : scale(base, glow);
+      scene = 'Strobe on the beat';
     } else if (opts.mode === 'pulse') {
-      s.hue = (s.hue + 0.02) % pal.length;
+      s.hue = (s.hue + 0.47 * dt) % pal.length;
       const i = Math.floor(s.hue);
       const col = mix(pal[i], pal[(i + 1) % pal.length], s.hue - i);
-      rgb = scale(col, Math.max(glow, 0.05 + 0.95 * Math.max(s.env, bass) ** 1.5));
+      rgb = scale(col, Math.max(glow, 0.05 + 0.95 * Math.max(flash, bass * strength) ** 1.5));
       scene = 'Pulse';
     } else {
-      rgb = [bass, mid, high].map(x => Math.round(255 * x ** 2));
+      rgb = [bass, mid, high].map(x => Math.round(255 * x ** 2 * strength));
       scene = 'Spectrum: bass red, mids green, highs blue';
     }
 
-    // Send changes only. Hard cuts (flashes, strobes) go out at once; fades every other tick.
+    // Send changes only. Hard cuts (flashes, strobes) go out at once; fades at most every 85 ms.
     const key = rgb.join();
     const hard = beat || dj.strobe || dj.black || dropping || s.env === 1;
-    if (key !== s.sent && (hard || t - s.sentTick >= 2)) {
+    if (key !== s.sent && (hard || now - s.sentAt >= 0.085)) {
       send('color', CMD.color(...rgb));
-      s.sent = key; s.sentTick = t;
+      s.sent = key; s.sentAt = now;
     }
     music.view = { rgb, scene, energy, bpm: clock.bpm, beatCount: s.beatCount, beatAt: beat ? now : music.view?.beatAt };
   };
 
-  music = { stream, ctx, view: null };
+  music = { stream, ctx, clock, view: null };
   window.AndroidBle?.keepScreenOn(true);
-  send('power', CMD.on());
+  powerAll(true);
   send('bright', CMD.bright(100));
-  $('micBtn').textContent = 'Stop the show';
   $('micBtn').className = 'off big';
+  $('micBtn').querySelector('span').textContent = 'Stop the show';
+  setActivity('Music show', () => $('micBtn').click());
   drawView();
 }
 
@@ -1168,11 +1941,15 @@ function stopMusic() {
   music = null;
   window.AndroidBle?.keepScreenOn(false);
   setStrobe(false); setBlack(false);
-  $('micBtn').textContent = 'Start the show';
   $('micBtn').className = 'primary big';
-  $('scene').textContent = 'Not listening';
+  $('micBtn').querySelector('span').textContent = 'Start the show';
+  $('sceneText').textContent = 'Not listening';
+  $('bpm').innerHTML = '--- <small>BPM</small>';
+  $('energy').firstElementChild.style.width = '0';
+  document.querySelectorAll('.dots span').forEach(d => d.classList.remove('lit'));
   $('preview').style.background = '#000';
   $('preview').style.boxShadow = 'none';
+  setActivity(null);
 }
 
 function drawView() {
@@ -1183,11 +1960,10 @@ function drawView() {
     $('preview').style.background = c;
     $('preview').style.boxShadow = v.rgb.some(x => x > 30) ? `0 0 32px ${c}` : 'none';
     $('bpm').innerHTML = (v.bpm ? Math.round(v.bpm) : '---') + ' <small>BPM</small>';
-    $('scene').textContent = v.scene;
+    $('sceneText').textContent = v.scene;
     $('energy').firstElementChild.style.width = Math.round(v.energy * 100) + '%';
-    const dots = $('bpm').parentElement.querySelectorAll('.dot');
     const fresh = v.beatAt !== undefined && music.ctx.currentTime - v.beatAt < 0.15;
-    dots.forEach((d, i) => {
+    document.querySelectorAll('.dots span').forEach((d, i) => {
       d.classList.toggle('lit', fresh && (v.beatCount - 1) % 4 === i);
       d.classList.toggle('down', i === 0);
     });
@@ -1195,9 +1971,29 @@ function drawView() {
   requestAnimationFrame(drawView);
 }
 
+// The strip's own microphone (experimental): the controller makes its own effects.
+let stripMic = false;
+function startStripMic() {
+  stopShows();
+  powerAll(true);
+  stripMic = true;
+  send('mic', CMD.mic(opts.micEq));
+  $('micBtn').className = 'off big';
+  $('micBtn').querySelector('span').textContent = 'Stop the strip microphone';
+  setActivity('Strip microphone', () => $('micBtn').click());
+}
+function stopStripMic() {
+  if (!stripMic) return;
+  stripMic = false;
+  send('mic', CMD.mic(0));
+  $('micBtn').className = 'primary big';
+  $('micBtn').querySelector('span').textContent = 'Start the strip microphone';
+  setActivity(null);
+}
+
 $('micBtn').onclick = () => {
-  if (!music) { startMusic(); return; }
-  stopMusic();
+  if (!music && !stripMic) { startMusic(); return; }
+  stopShows();
   send('color', CMD.color(...hexToRgb($('color').value)));
   send('bright', CMD.bright(+$('bright').value));
 };
@@ -1207,16 +2003,14 @@ $('micBtn').onclick = () => {
 // turn it into one color, smooth it and send it. Frames are read with MediaStreamTrackProcessor
 // where available, which keeps running while this tab is in the background.
 
-let screen = null, screenMode = 'vivid';
-for (const b of $('screenMode').children) {
-  b.onclick = () => {
-    screenMode = b.dataset.v;
-    for (const o of $('screenMode').children) o.classList.toggle('sel', o === b);
-  };
+let screen = null, screenMode = store.get('screenMode', 'vivid');
+if (canCapture) {
+  segmented($('screenMode'), (v) => { screenMode = v; store.set('screenMode', v); })(screenMode, true);
+  sliderLabel('smooth', v => v + '%');
 }
 
 async function startScreen() {
-  stopMusic(); stopWake();
+  stopShows();
   let stream;
   try {
     stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15 }, audio: false, selfBrowserSurface: 'exclude' });
@@ -1231,7 +2025,7 @@ async function startScreen() {
   const g = canvas.getContext('2d', { willReadFrequently: true });
   const me = screen = { stream, rgb: null, sent: null, last: 0, timer: 0 };
   track.addEventListener('ended', () => stopScreen());
-  send('power', CMD.on());
+  powerAll(true);
 
   const frame = (img) => {
     const now = performance.now();
@@ -1247,6 +2041,7 @@ async function startScreen() {
       send('color', CMD.color(...rgb));
       me.sent = rgb;
       $('screenPreview').style.background = `rgb(${rgb})`;
+      $('screenPreview').style.boxShadow = `0 0 32px rgb(${rgb})`;
     }
   };
 
@@ -1268,9 +2063,9 @@ async function startScreen() {
     me.timer = setInterval(() => frame(video), 100);
   }
 
-  $('screenBtn').textContent = 'Stop screen sync';
   $('screenBtn').className = 'off big';
-  $('screenNote').textContent = 'Following the screen. Picking a color, preset or effect, or starting the show, stops it.';
+  $('screenBtn').querySelector('span').textContent = 'Stop screen sync';
+  setActivity('Screen sync', () => $('screenBtn').click());
 }
 
 function stopScreen() {
@@ -1278,31 +2073,24 @@ function stopScreen() {
   clearInterval(screen.timer);
   screen.stream.getTracks().forEach(t => t.stop());
   screen = null;
-  $('screenBtn').textContent = 'Sync with the screen';
   $('screenBtn').className = 'primary big';
+  $('screenBtn').querySelector('span').textContent = 'Sync with the screen';
   $('screenPreview').style.background = '#000';
+  $('screenPreview').style.boxShadow = 'none';
+  setActivity(null);
+}
+if (canCapture) {
+  $('screenBtn').onclick = () => {
+    if (!screen) { startScreen(); return; }
+    stopScreen();
+    send('color', CMD.color(...hexToRgb($('color').value)));
+  };
 }
 
-function stopShows() { stopMusic(); stopScreen(); stopWake(); }
-
-$('screenBtn').onclick = () => {
-  if (!screen) { startScreen(); return; }
-  stopScreen();
-  send('color', CMD.color(...hexToRgb($('color').value)));
-};
-if (!navigator.mediaDevices?.getDisplayMedia) $('screenCard')?.remove();
+function stopShows() { stopMusic(); stopScreen(); stopWake(); stopAppFx(); stopStripMic(); }
 
 // ---------------------------------------------------------------------------
-// Scenes and schedules, saved in this browser (or in the Android app).
-
-const store = {
-  get(key, fallback) {
-    try { return JSON.parse(localStorage.getItem('wallled.' + key)) ?? fallback; } catch { return fallback; }
-  },
-  set(key, value) {
-    try { localStorage.setItem('wallled.' + key, JSON.stringify(value)); } catch {}
-  },
-};
+// Scenes and schedules
 
 function applyScene(sc) {
   powerAll(true);
@@ -1312,25 +2100,19 @@ function applyScene(sc) {
 
 let scenes = store.get('scenes', []);
 function renderScenes() {
-  $('scenes').replaceChildren(...scenes.map((sc) => {
-    const tag = document.createElement('span');
-    tag.className = 'tag';
-    tag.innerHTML = '<button></button><button class="x" title="Delete">✕</button>';
-    const [b, x] = tag.children;
-    b.textContent = sc.name;
-    b.title = sc.effect ? `Effect ${sc.effect}, ${sc.bright}%` : `${sc.color.toUpperCase()}, ${sc.bright}%`;
-    b.onclick = () => applyScene(sc);
-    x.onclick = () => { scenes = scenes.filter(o => o !== sc); store.set('scenes', scenes); renderScenes(); };
-    return tag;
-  }));
+  $('scenes').replaceChildren(...scenes.map(sc => pill(sc.name, sc.effect ? null : sc.color, () => applyScene(sc), () => {
+    scenes = scenes.filter(o => o !== sc);
+    store.set('scenes', scenes);
+    renderScenes();
+  })));
   renderSceneChoices();
 }
-$('sceneSave').onclick = () => {
-  const name = $('sceneName').value.trim() || `Scene ${scenes.length + 1}`;
+$('sceneSave').onclick = async () => {
+  const name = await askName('Save scene', `Scene ${scenes.length + 1}`);
+  if (!name) return;
   const sc = { name, color: $('color').value, bright: +$('bright').value, effect: currentEffect };
   scenes = [...scenes.filter(o => o.name !== name), sc];
   store.set('scenes', scenes);
-  $('sceneName').value = '';
   renderScenes();
 };
 
@@ -1388,8 +2170,8 @@ function renderSchedules() {
   const now = Date.now();
   $('schedules').replaceChildren(...[...schedules].sort((a, b) => a.at.localeCompare(b.at)).map((sch) => {
     const row = document.createElement('div');
-    row.className = 'sched' + (sch.on ? '' : ' dim');
-    row.innerHTML = '<label class="check"><input type="checkbox"></label><div><span class="when"></span><small></small></div><button title="Delete">✕</button>';
+    row.className = 'item' + (sch.on ? '' : ' dim');
+    row.innerHTML = '<label class="check"><input type="checkbox"></label><div class="name"><span class="when"></span><small></small></div><div class="acts"><button title="Delete">✕</button></div>';
     const [check, del] = [row.querySelector('input'), row.querySelector('button')];
     row.querySelector('.when').textContent = sch.at;
     const next = sch.on && nextFire(sch, now);
@@ -1404,7 +2186,7 @@ function renderSchedules() {
 
 $('schAdd').onclick = () => {
   const days = dayButtons.filter(b => b.classList.contains('sel')).map(b => +b.dataset.v);
-  if (!$('schAt').value || !days.length) { $('schNote').textContent = 'Pick a time and at least one day.'; return; }
+  if (!$('schAt').value || !days.length) { toast('Pick a time and at least one day.'); return; }
   const action = $('schAction').value;
   const sch = {
     id: Date.now().toString(36), at: $('schAt').value, days, action, on: true,
@@ -1413,6 +2195,7 @@ $('schAdd').onclick = () => {
   };
   schedules = [...schedules, sch];
   saveSchedules();
+  toast('Schedule added');
 };
 
 // Wake-up fade in the page: the brightness follows the clock, so a throttled background tab
@@ -1426,10 +2209,13 @@ function startWake(sc, start, total) {
     if (t >= total) stopWake();
   };
   wake = setInterval(step, 5000);
+  setActivity('Wake-up fade', () => stopWake());
 }
 function stopWake() {
+  if (!wake) return;
   clearInterval(wake);
   wake = null;
+  setActivity(null);
 }
 
 function runSchedule(sch, at) {
@@ -1452,12 +2238,61 @@ function checkSchedules() {
   }
 }
 
-renderScenes();
+// ---------------------------------------------------------------------------
+// Settings: appearance and your data
+
+const applyAppearance = (v) => {
+  if (v === 'auto') document.documentElement.removeAttribute('data-theme');
+  else document.documentElement.dataset.theme = v;
+};
+const appearance = store.get('appearance', 'auto');
+applyAppearance(appearance);
+segmented($('appearance'), (v) => { store.set('appearance', v); applyAppearance(v); })(appearance, true);
+
+$('exportBtn').onclick = () => {
+  const data = { app: 'wall-led', version: 1, scenes, themes: userThemes, musicPresets, favorites, schedules };
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+  a.download = 'wall-led-backup.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+$('importBtn').onclick = () => $('importFile').click();
+$('importFile').onchange = async () => {
+  const file = $('importFile').files[0];
+  $('importFile').value = '';
+  if (!file) return;
+  let data;
+  try { data = sanitizeBackup(JSON.parse(await file.text())); } catch { toast('That file is not a Wall LED backup.'); return; }
+  if (data.scenes) store.set('scenes', scenes = data.scenes);
+  if (data.themes) store.set('themes', userThemes = data.themes);
+  if (data.musicPresets) store.set('musicPresets', musicPresets = data.musicPresets);
+  if (data.favorites) store.set('favorites', favorites = data.favorites);
+  if (data.schedules) { schedules = data.schedules; saveSchedules(); }
+  renderAll();
+  toast('Imported');
+};
+$('resetBtn').onclick = () => {
+  if (!confirm('Delete all scenes, themes, music presets, favorites and schedules on this device?')) return;
+  scenes = []; userThemes = []; musicPresets = []; favorites = []; schedules = [];
+  for (const key of ['scenes', 'themes', 'musicPresets', 'favorites']) store.set(key, []);
+  saveSchedules();
+  renderAll();
+};
+
+function renderAll() {
+  renderThemes(); renderScenes(); renderSchedules(); renderMusicPresets(); renderFavorites(); showOpts();
+}
+
+showColor($('color').value);
+$('micEq').value = opts.micEq;
+renderAll();
 syncActionFields();
-renderSchedules();
+renderStrips();
+route();
 if (nativeSchedules) {
   AndroidBle.setSchedules(JSON.stringify(schedules));
-  $('schNote').textContent = 'Schedules run in the background, even when the app is closed, on the strips this phone has connected before. Keep them in range and the LED LAMP app closed. A wake-up fade starts that many minutes early and reaches full brightness at the time you set.';
+  $('schNote').textContent = 'Schedules run in the background, even when the app is closed, on the strips this phone has connected before. Keep them in range and the LED LAMP app closed.';
 } else {
   setInterval(checkSchedules, 15000);
 }
